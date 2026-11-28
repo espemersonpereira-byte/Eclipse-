@@ -1,0 +1,6 @@
+{
+  "name": "ECLIPSE — O Reino das Sombras",
+  "description": "Metroidvania 2D de ação e aventura gótico medieval construído com Phaser 3.90.0, React, TypeScript, salvamento local IndexedDB e sincronização em nuvem com Supabase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
