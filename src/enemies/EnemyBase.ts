@@ -210,9 +210,7 @@ export abstract class EnemyBase extends Phaser.Physics.Arcade.Sprite {
       }
     );
 
-    this.healthBarBg.destroy();
-    this.healthBarFill.destroy();
-    this.alertText.destroy();
+    this.cleanupOverheadUi();
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setVelocityX(0);
@@ -254,5 +252,22 @@ export abstract class EnemyBase extends Phaser.Physics.Arcade.Sprite {
         onComplete: () => this.destroy(),
       });
     });
+  }
+
+  protected cleanupOverheadUi(): void {
+    if (this.healthBarBg && this.healthBarBg.scene) {
+      this.healthBarBg.destroy();
+    }
+    if (this.healthBarFill && this.healthBarFill.scene) {
+      this.healthBarFill.destroy();
+    }
+    if (this.alertText && this.alertText.scene) {
+      this.alertText.destroy();
+    }
+  }
+
+  public override destroy(fromScene?: boolean): void {
+    this.cleanupOverheadUi();
+    super.destroy(fromScene);
   }
 }

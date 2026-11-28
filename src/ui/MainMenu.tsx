@@ -26,6 +26,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { GAME_IMAGE_ASSETS } from '../assets/assetManifest';
 import { CloudConnectionAudit, CloudSyncService } from '../cloudSave/CloudSyncService';
 import { BestiarySystem } from '../enemies/BestiaryRegistry';
 import { CampaignSaveData } from '../localSave/SaveTypes';
@@ -66,12 +67,12 @@ type MenuSection =
   | 'settings'
   | 'credits';
 
-const REGION_FOREST_SRC = '/src/assets/images/bg_region_cursed_forest_1795827672392.jpg';
-const REGION_CASTLE_SRC = '/src/assets/images/bg_region_dark_castle_1795827673273.jpg';
-const REGION_CATACOMBS_SRC = '/src/assets/images/bg_region_catacombs_1795827673209.jpg';
-const REGION_DUNGEONS_SRC = '/src/assets/images/bg_region_dungeons_1795827676632.jpg';
-const REGION_CLOCKWORK_SRC = '/src/assets/images/bg_region_clockwork_tower_1795827674632.jpg';
-const REGION_THRONE_SRC = '/src/assets/images/bg_region_throne_halls_1795827676575.jpg';
+const REGION_FOREST_SRC = GAME_IMAGE_ASSETS.bgRegionCursedForest;
+const REGION_CASTLE_SRC = GAME_IMAGE_ASSETS.bgRegionDarkCastle;
+const REGION_CATACOMBS_SRC = GAME_IMAGE_ASSETS.bgRegionCatacombs;
+const REGION_DUNGEONS_SRC = GAME_IMAGE_ASSETS.bgRegionDungeons;
+const REGION_CLOCKWORK_SRC = GAME_IMAGE_ASSETS.bgRegionClockworkTower;
+const REGION_THRONE_SRC = GAME_IMAGE_ASSETS.bgRegionThroneHalls;
 
 const GALLERY_ARTWORKS = [
   {

@@ -1,47 +1,272 @@
 /**
  * @module Audio/GothicAudioEngine
- * Continuous Vampiric & Dark Gothic Background Music Synthesizer + Combat/Item SFX Engine.
- * Composes a multi-layered dark baroque symphony in D Harmonic Minor (Cathedral Pipe Organ +
- * Haunting Harpsichord Arpeggios + Deep Crypt Bass Pedal) that plays continuously across
- * menus and gameplay once unlocked by any user interaction.
+ * Six-Identity Procedural Gothic Soundtrack Synthesizer + Impactful Combat/World SFX Engine.
+ *
+ * Six distinct procedural dark-fantasy musical themes with automatic region switching:
+ * 1. `menu`       — Requiem of Valtherion (D Harmonic Minor · Pipe Organ + Crystal Bells · ~71 BPM)
+ * 2. `floresta`   — Nocturne of the Crow Woods (E Aeolian · Lute/Flute + Mist Pad + Drum · ~97 BPM)
+ * 3. `castelo`    — Bloodline Sonata (D Harmonic Minor · Baroque Harpsichord + Organ Drive · ~122 BPM)
+ * 4. `catacumbas` — Ossuary Lament (C# Phrygian · Hollow Crypt Bells + Sub-Drone · ~83 BPM)
+ * 5. `torre`      — Clockwork Toccata (A Minor · Staccato Brass/Clavinet + Tick-Tock · ~136 BPM)
+ * 6. `final`      — Symphony of the Black Sun (G Harmonic Minor · Choir Pad + Timpani · ~140 BPM)
  */
+
+import type { EnvironmentBiome } from '../world/WorldRegistry';
+
+export type MusicThemeId =
+  | 'menu'
+  | 'floresta'
+  | 'castelo'
+  | 'catacumbas'
+  | 'torre'
+  | 'final';
+
+interface ThemeComposition {
+  stepMs: number;
+  melody: number[];
+  counterMelody?: number[];
+  chords: [number, number, number?][];
+  bassPedal: number[];
+  leadWave: OscillatorType;
+  leadCutoffStart: number;
+  leadCutoffEnd: number;
+  leadDuration: number;
+  leadGain: number;
+  padWave: OscillatorType;
+  padCutoff: number;
+  padGain: number;
+  bassGain: number;
+  percussion: 'none' | 'forest_pulse' | 'castle_beat' | 'crypt_drip' | 'clockwork' | 'timpani';
+}
+
+const THEME_COMPOSITIONS: Record<MusicThemeId, ThemeComposition> = {
+  // 1. MENU — Solemn Cathedral Requiem in D Harmonic Minor
+  menu: {
+    stepMs: 410,
+    melody: [
+      293.66, 0, 349.23, 440.0, 587.33, 0, 554.37, 440.0,
+      466.16, 440.0, 349.23, 0, 329.63, 277.18, 293.66, 0,
+      293.66, 349.23, 440.0, 523.25, 466.16, 0, 440.0, 349.23,
+      329.63, 0, 277.18, 329.63, 293.66, 0, 220.0, 0,
+    ],
+    counterMelody: [
+      587.33, 0, 0, 0, 698.46, 0, 0, 0,
+      587.33, 0, 0, 0, 554.37, 0, 0, 0,
+      466.16, 0, 0, 0, 523.25, 0, 0, 0,
+      440.0, 0, 0, 0, 587.33, 0, 0, 0,
+    ],
+    chords: [
+      [146.83, 220.0, 293.66],
+      [146.83, 233.08, 349.23],
+      [138.59, 220.0, 329.63],
+      [146.83, 174.61, 293.66],
+      [116.54, 174.61, 293.66],
+      [130.81, 196.0, 261.63],
+      [110.0, 164.81, 277.18],
+      [146.83, 220.0, 293.66],
+    ],
+    bassPedal: [73.42, 73.42, 69.3, 73.42, 58.27, 65.41, 55.0, 73.42],
+    leadWave: 'triangle',
+    leadCutoffStart: 1550,
+    leadCutoffEnd: 420,
+    leadDuration: 0.62,
+    leadGain: 0.028,
+    padWave: 'triangle',
+    padCutoff: 580,
+    padGain: 0.022,
+    bassGain: 0.052,
+    percussion: 'none',
+  },
+
+  // 2. FLORESTA — Haunting Nocturnal Ballad in E Aeolian / Phrygian
+  floresta: {
+    stepMs: 300,
+    melody: [
+      329.63, 392.0, 493.88, 523.25, 493.88, 392.0, 349.23, 329.63,
+      293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 246.94, 0,
+      329.63, 440.0, 493.88, 659.25, 587.33, 493.88, 440.0, 392.0,
+      349.23, 392.0, 329.63, 293.66, 246.94, 293.66, 329.63, 0,
+    ],
+    counterMelody: [
+      659.25, 0, 0, 493.88, 0, 0, 523.25, 0,
+      587.33, 0, 0, 440.0, 0, 0, 493.88, 0,
+      659.25, 0, 0, 783.99, 0, 0, 659.25, 0,
+      523.25, 0, 0, 493.88, 0, 0, 329.63, 0,
+    ],
+    chords: [
+      [164.81, 246.94, 329.63],
+      [130.81, 196.0, 261.63],
+      [146.83, 220.0, 293.66],
+      [123.47, 196.0, 246.94],
+      [164.81, 246.94, 329.63],
+      [174.61, 261.63, 349.23],
+      [146.83, 220.0, 293.66],
+      [164.81, 246.94, 329.63],
+    ],
+    bassPedal: [82.41, 65.41, 73.42, 61.74, 82.41, 87.31, 73.42, 82.41],
+    leadWave: 'sine',
+    leadCutoffStart: 1200,
+    leadCutoffEnd: 460,
+    leadDuration: 0.42,
+    leadGain: 0.032,
+    padWave: 'sine',
+    padCutoff: 490,
+    padGain: 0.02,
+    bassGain: 0.048,
+    percussion: 'forest_pulse',
+  },
+
+  // 3. CASTELO — Energetic Baroque Harpsichord & Cathedral Organ in D Harmonic Minor
+  castelo: {
+    stepMs: 245,
+    melody: [
+      293.66, 349.23, 440.0, 587.33, 523.25, 466.16, 440.0, 349.23,
+      277.18, 329.63, 440.0, 554.37, 440.0, 329.63, 293.66, 220.0,
+      233.08, 293.66, 349.23, 466.16, 440.0, 349.23, 329.63, 261.63,
+      277.18, 349.23, 440.0, 554.37, 587.33, 440.0, 349.23, 293.66,
+    ],
+    chords: [
+      [146.83, 220.0, 293.66],
+      [146.83, 233.08, 349.23],
+      [138.59, 220.0, 329.63],
+      [146.83, 174.61, 293.66],
+      [116.54, 174.61, 293.66],
+      [110.0, 164.81, 261.63],
+      [138.59, 196.0, 277.18],
+      [146.83, 220.0, 293.66],
+    ],
+    bassPedal: [73.42, 73.42, 69.3, 73.42, 58.27, 55.0, 69.3, 73.42],
+    leadWave: 'sawtooth',
+    leadCutoffStart: 1650,
+    leadCutoffEnd: 340,
+    leadDuration: 0.28,
+    leadGain: 0.027,
+    padWave: 'triangle',
+    padCutoff: 650,
+    padGain: 0.022,
+    bassGain: 0.055,
+    percussion: 'castle_beat',
+  },
+
+  // 4. CATACUMBAS — Eerie Underground Ossuary Dirge in C# Phrygian
+  catacumbas: {
+    stepMs: 355,
+    melody: [
+      277.18, 0, 293.66, 277.18, 246.94, 0, 207.65, 0,
+      293.66, 329.63, 369.99, 0, 329.63, 293.66, 277.18, 0,
+      207.65, 246.94, 277.18, 0, 293.66, 277.18, 246.94, 207.65,
+      185.0, 0, 207.65, 246.94, 277.18, 0, 0, 0,
+    ],
+    counterMelody: [
+      554.37, 0, 0, 0, 0, 587.33, 0, 0,
+      0, 0, 659.25, 0, 0, 0, 554.37, 0,
+      0, 493.88, 0, 0, 0, 0, 415.3, 0,
+      0, 0, 0, 587.33, 554.37, 0, 0, 0,
+    ],
+    chords: [
+      [138.59, 207.65],
+      [146.83, 220.0],
+      [123.47, 185.0],
+      [138.59, 207.65],
+      [103.83, 164.81],
+      [110.0, 164.81],
+      [123.47, 185.0],
+      [138.59, 207.65],
+    ],
+    bassPedal: [69.3, 73.42, 61.74, 69.3, 51.91, 55.0, 61.74, 69.3],
+    leadWave: 'triangle',
+    leadCutoffStart: 980,
+    leadCutoffEnd: 260,
+    leadDuration: 0.54,
+    leadGain: 0.028,
+    padWave: 'sine',
+    padCutoff: 410,
+    padGain: 0.024,
+    bassGain: 0.058,
+    percussion: 'crypt_drip',
+  },
+
+  // 5. TORRE — Relentless Clockwork Toccata in A Minor (Staccato + Tick-Tock)
+  torre: {
+    stepMs: 215,
+    melody: [
+      440.0, 329.63, 523.25, 329.63, 493.88, 329.63, 440.0, 329.63,
+      392.0, 293.66, 493.88, 293.66, 440.0, 293.66, 392.0, 293.66,
+      349.23, 261.63, 440.0, 261.63, 392.0, 261.63, 349.23, 261.63,
+      329.63, 246.94, 415.3, 493.88, 659.25, 493.88, 415.3, 329.63,
+    ],
+    chords: [
+      [110.0, 164.81, 220.0],
+      [110.0, 164.81, 261.63],
+      [98.0, 146.83, 196.0],
+      [98.0, 146.83, 246.94],
+      [87.31, 130.81, 174.61],
+      [87.31, 130.81, 220.0],
+      [82.41, 123.47, 207.65],
+      [82.41, 164.81, 246.94],
+    ],
+    bassPedal: [55.0, 55.0, 49.0, 49.0, 43.65, 43.65, 41.2, 82.41],
+    leadWave: 'square',
+    leadCutoffStart: 1500,
+    leadCutoffEnd: 380,
+    leadDuration: 0.17,
+    leadGain: 0.02,
+    padWave: 'sawtooth',
+    padCutoff: 520,
+    padGain: 0.015,
+    bassGain: 0.052,
+    percussion: 'clockwork',
+  },
+
+  // 6. FINAL — Apocalyptic Eclipse Symphony in G Harmonic Minor
+  final: {
+    stepMs: 210,
+    melody: [
+      392.0, 466.16, 587.33, 622.25, 587.33, 466.16, 392.0, 369.99,
+      392.0, 466.16, 587.33, 739.99, 783.99, 622.25, 587.33, 466.16,
+      523.25, 622.25, 783.99, 698.46, 622.25, 587.33, 523.25, 466.16,
+      440.0, 587.33, 739.99, 587.33, 783.99, 739.99, 587.33, 392.0,
+    ],
+    counterMelody: [
+      196.0, 0, 293.66, 0, 311.13, 0, 293.66, 0,
+      196.0, 0, 369.99, 0, 392.0, 0, 293.66, 0,
+      261.63, 0, 311.13, 0, 392.0, 0, 311.13, 0,
+      220.0, 0, 293.66, 0, 369.99, 0, 392.0, 0,
+    ],
+    chords: [
+      [196.0, 233.08, 293.66],
+      [155.56, 233.08, 311.13],
+      [185.0, 220.0, 293.66],
+      [196.0, 233.08, 392.0],
+      [130.81, 196.0, 261.63],
+      [155.56, 196.0, 311.13],
+      [146.83, 220.0, 293.66],
+      [185.0, 293.66, 369.99],
+    ],
+    bassPedal: [98.0, 77.78, 92.5, 98.0, 65.41, 77.78, 73.42, 92.5],
+    leadWave: 'sawtooth',
+    leadCutoffStart: 1950,
+    leadCutoffEnd: 460,
+    leadDuration: 0.26,
+    leadGain: 0.028,
+    padWave: 'sawtooth',
+    padCutoff: 620,
+    padGain: 0.018,
+    bassGain: 0.06,
+    percussion: 'timpani',
+  },
+};
 
 export class GothicAudioEngine {
   private static ctx: AudioContext | null = null;
+  private static musicBus: GainNode | null = null;
   private static isMuted = false;
   private static musicInterval: number | null = null;
   private static isMusicPlaying = false;
+  private static activeTheme: MusicThemeId = 'menu';
   private static stepIndex = 0;
   private static audioFailed = false;
   private static unlockListenerBound = false;
-
-  // 32-step Vampiric Baroque Harpsichord Melody in D Harmonic Minor (D, E, F, G, A, Bb, C#)
-  private static readonly VAMPIRIC_MELODY = [
-    // Phrase I: Nocturne of the Blood Moon
-    293.66, 349.23, 440.0, 587.33, 523.25, 466.16, 440.0, 349.23,
-    277.18, 329.63, 440.0, 554.37, 440.0, 329.63, 293.66, 220.0,
-    // Phrase II: Cathedral of Shadows
-    233.08, 293.66, 349.23, 466.16, 440.0, 349.23, 329.63, 261.63,
-    277.18, 349.23, 440.0, 554.37, 587.33, 440.0, 349.23, 293.66,
-  ];
-
-  // Sustained Gothic Pipe Organ Dyads (played every 4 steps)
-  private static readonly ORGAN_CHORDS: [number, number][] = [
-    [146.83, 220.0],  // Dm (D3 + A3)
-    [146.83, 233.08], // Dm6/Bb (D3 + Bb3)
-    [138.59, 220.0],  // A7/C# (C#3 + A3)
-    [146.83, 174.61], // Dm (D3 + F3)
-    [116.54, 174.61], // BbMaj (Bb2 + F3)
-    [110.0, 164.81],  // A5 (A2 + E3)
-    [138.59, 196.0],  // C#dim7 (C#3 + G3)
-    [146.83, 220.0],  // Dm (D3 + A3)
-  ];
-
-  // Deep Crypt Bass Pedal (played every 4 steps)
-  private static readonly BASS_PEDAL = [
-    73.42, 73.42, 69.3, 73.42,
-    58.27, 55.0, 69.3, 73.42,
-  ];
 
   private static bindGestureUnlock(): void {
     if (this.unlockListenerBound || typeof window === 'undefined') return;
@@ -56,6 +281,9 @@ export class GothicAudioEngine {
             (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
           if (AudioCtx) {
             this.ctx = new AudioCtx();
+            this.musicBus = this.ctx.createGain();
+            this.musicBus.gain.setValueAtTime(1, this.ctx.currentTime);
+            this.musicBus.connect(this.ctx.destination);
           }
         }
         if (this.ctx && this.ctx.state === 'suspended') {
@@ -64,6 +292,7 @@ export class GothicAudioEngine {
       } catch {
         this.audioFailed = true;
         this.ctx = null;
+        this.musicBus = null;
       }
     };
 
@@ -77,6 +306,11 @@ export class GothicAudioEngine {
     this.bindGestureUnlock();
     if (!this.ctx || this.ctx.state !== 'running') {
       return null;
+    }
+    if (!this.musicBus) {
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.setValueAtTime(1, this.ctx.currentTime);
+      this.musicBus.connect(this.ctx.destination);
     }
     return this.ctx;
   }
@@ -122,7 +356,7 @@ export class GothicAudioEngine {
     if (muted) {
       this.stopMusic();
     } else {
-      this.startGothicTheme();
+      this.startThemeLoop(this.activeTheme);
     }
   }
 
@@ -130,102 +364,306 @@ export class GothicAudioEngine {
     return this.isMuted;
   }
 
+  public static getActiveTheme(): MusicThemeId {
+    return this.activeTheme;
+  }
+
+  /**
+   * Maps any stage biome + stage number to its dedicated procedural musical identity.
+   */
+  public static getThemeForBiome(
+    biome: EnvironmentBiome,
+    stageNumber?: number
+  ): MusicThemeId {
+    if (stageNumber !== undefined && stageNumber >= 43) {
+      return 'final';
+    }
+    switch (biome) {
+      case 'crow_forest':
+      case 'ashen_swamp':
+        return 'floresta';
+      case 'outer_gates':
+      case 'castle_nave':
+      case 'blood_gardens':
+        return 'castelo';
+      case 'obsidian_catacombs':
+      case 'abyssal_dungeons':
+      case 'frozen_peaks':
+        return 'catacumbas';
+      case 'clockwork_tower':
+        return 'torre';
+      case 'throne_halls':
+      case 'eclipse_spire':
+        return 'final';
+      default:
+        return 'castelo';
+    }
+  }
+
+  /**
+   * Automatically switches soundtrack when entering a different region with a smooth gain transition.
+   */
+  public static setMusicForBiome(biome: EnvironmentBiome, stageNumber?: number): void {
+    const nextTheme = this.getThemeForBiome(biome, stageNumber);
+    this.setMusicTheme(nextTheme);
+  }
+
+  public static setMusicTheme(theme: MusicThemeId): void {
+    const isSame = this.activeTheme === theme;
+    this.activeTheme = theme;
+
+    if (this.isMuted) {
+      return;
+    }
+
+    if (isSame && this.isMusicPlaying) {
+      return;
+    }
+
+    // Smoothly dip the music bus briefly when changing regional themes
+    if (this.ctx && this.musicBus && this.ctx.state === 'running') {
+      const now = this.ctx.currentTime;
+      this.musicBus.gain.cancelScheduledValues(now);
+      this.musicBus.gain.setValueAtTime(this.musicBus.gain.value, now);
+      this.musicBus.gain.linearRampToValueAtTime(0.18, now + 0.14);
+      this.musicBus.gain.linearRampToValueAtTime(1.0, now + 0.42);
+    }
+
+    this.stopMusic();
+    this.stepIndex = 0;
+    this.startThemeLoop(theme);
+  }
+
   public static startGothicTheme(): void {
     if (this.isMuted || this.isMusicPlaying) return;
+    this.startThemeLoop(this.activeTheme);
+  }
+
+  private static startThemeLoop(theme: MusicThemeId): void {
+    if (this.isMuted) return;
     this.bindGestureUnlock();
 
+    if (this.musicInterval !== null) {
+      clearInterval(this.musicInterval);
+      this.musicInterval = null;
+    }
+
+    const comp = THEME_COMPOSITIONS[theme];
     this.isMusicPlaying = true;
 
     this.musicInterval = window.setInterval(() => {
       if (this.isMuted || !this.isMusicPlaying) return;
       const audioCtx = this.getRunningContext();
-      if (!audioCtx) return;
+      if (!audioCtx || !this.musicBus) return;
 
       try {
         const now = audioCtx.currentTime;
-        const step = this.stepIndex % this.VAMPIRIC_MELODY.length;
-        const noteFreq = this.VAMPIRIC_MELODY[step];
+        const step = this.stepIndex % comp.melody.length;
+        const noteFreq = comp.melody[step];
 
-        // 1. Dark Harpsichord / Gothic Pluck Arpeggio
-        const pluckOsc = audioCtx.createOscillator();
-        const pluckGain = audioCtx.createGain();
-        const pluckFilter = audioCtx.createBiquadFilter();
+        // 1. Primary Lead Voice (Harpsichord / Lute / Bell / Clavinet / Strings)
+        if (noteFreq > 0) {
+          const leadOsc = audioCtx.createOscillator();
+          const leadGain = audioCtx.createGain();
+          const leadFilter = audioCtx.createBiquadFilter();
 
-        pluckOsc.type = 'sawtooth';
-        pluckOsc.frequency.setValueAtTime(noteFreq, now);
+          leadOsc.type = comp.leadWave;
+          leadOsc.frequency.setValueAtTime(noteFreq, now);
 
-        pluckFilter.type = 'lowpass';
-        pluckFilter.frequency.setValueAtTime(1350, now);
-        pluckFilter.frequency.exponentialRampToValueAtTime(310, now + 0.32);
+          leadFilter.type = 'lowpass';
+          leadFilter.frequency.setValueAtTime(comp.leadCutoffStart, now);
+          leadFilter.frequency.exponentialRampToValueAtTime(
+            Math.max(120, comp.leadCutoffEnd),
+            now + comp.leadDuration
+          );
 
-        pluckGain.gain.setValueAtTime(0.001, now);
-        pluckGain.gain.linearRampToValueAtTime(0.028, now + 0.012);
-        pluckGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+          leadGain.gain.setValueAtTime(0.0008, now);
+          leadGain.gain.linearRampToValueAtTime(comp.leadGain, now + 0.015);
+          leadGain.gain.exponentialRampToValueAtTime(0.0006, now + comp.leadDuration);
 
-        pluckOsc.connect(pluckFilter);
-        pluckFilter.connect(pluckGain);
-        pluckGain.connect(audioCtx.destination);
+          leadOsc.connect(leadFilter);
+          leadFilter.connect(leadGain);
+          leadGain.connect(this.musicBus);
 
-        pluckOsc.start(now);
-        pluckOsc.stop(now + 0.38);
+          leadOsc.start(now);
+          leadOsc.stop(now + comp.leadDuration + 0.03);
+        }
 
-        // 2. Cathedral Pipe Organ Pad & Deep Crypt Bass every 4 steps
+        // 2. Optional Counter-Melody / Bell Shimmer / Choir Counterpoint
+        if (comp.counterMelody) {
+          const counterFreq = comp.counterMelody[step];
+          if (counterFreq > 0) {
+            const cOsc = audioCtx.createOscillator();
+            const cGain = audioCtx.createGain();
+            cOsc.type = theme === 'final' ? 'triangle' : 'sine';
+            cOsc.frequency.setValueAtTime(counterFreq, now);
+
+            const dur = theme === 'menu' || theme === 'catacumbas' ? 0.85 : 0.36;
+            cGain.gain.setValueAtTime(0.0006, now);
+            cGain.gain.linearRampToValueAtTime(0.016, now + 0.025);
+            cGain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+
+            cOsc.connect(cGain);
+            cGain.connect(this.musicBus);
+            cOsc.start(now);
+            cOsc.stop(now + dur + 0.03);
+          }
+        }
+
+        // 3. Sustained Harmonic Organ / Choir / Forest Pad & Deep Bass Pedal every 4 steps
         if (step % 4 === 0) {
-          const chordIdx = Math.floor(step / 4) % this.ORGAN_CHORDS.length;
-          const [organLow, organHigh] = this.ORGAN_CHORDS[chordIdx];
+          const chordIdx = Math.floor(step / 4) % comp.chords.length;
+          const chordFreqs = comp.chords[chordIdx];
+          const chordDur = (comp.stepMs * 4) / 1000 + 0.14;
 
-          for (const freq of [organLow, organHigh]) {
-            const organOsc = audioCtx.createOscillator();
-            const organGain = audioCtx.createGain();
-            const organFilter = audioCtx.createBiquadFilter();
+          for (const freq of chordFreqs) {
+            if (!freq) continue;
+            const padOsc = audioCtx.createOscillator();
+            const padGain = audioCtx.createGain();
+            const padFilter = audioCtx.createBiquadFilter();
 
-            organOsc.type = 'triangle';
-            organOsc.frequency.setValueAtTime(freq, now);
+            padOsc.type = comp.padWave;
+            padOsc.frequency.setValueAtTime(freq, now);
 
-            organFilter.type = 'lowpass';
-            organFilter.frequency.setValueAtTime(620, now);
+            padFilter.type = 'lowpass';
+            padFilter.frequency.setValueAtTime(comp.padCutoff, now);
 
-            organGain.gain.setValueAtTime(0.001, now);
-            organGain.gain.linearRampToValueAtTime(0.024, now + 0.18);
-            organGain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+            padGain.gain.setValueAtTime(0.0008, now);
+            padGain.gain.linearRampToValueAtTime(comp.padGain, now + 0.14);
+            padGain.gain.exponentialRampToValueAtTime(0.0008, now + chordDur);
 
-            organOsc.connect(organFilter);
-            organFilter.connect(organGain);
-            organGain.connect(audioCtx.destination);
+            padOsc.connect(padFilter);
+            padFilter.connect(padGain);
+            padGain.connect(this.musicBus);
 
-            organOsc.start(now);
-            organOsc.stop(now + 1.38);
+            padOsc.start(now);
+            padOsc.stop(now + chordDur + 0.04);
           }
 
           // Deep Bass Pedal
-          const bassFreq = this.BASS_PEDAL[chordIdx % this.BASS_PEDAL.length];
+          const bassFreq = comp.bassPedal[chordIdx % comp.bassPedal.length];
           const bassOsc = audioCtx.createOscillator();
           const bassGain = audioCtx.createGain();
           const bassFilter = audioCtx.createBiquadFilter();
 
-          bassOsc.type = 'sine';
+          bassOsc.type = theme === 'torre' || theme === 'final' ? 'triangle' : 'sine';
           bassOsc.frequency.setValueAtTime(bassFreq, now);
 
           bassFilter.type = 'lowpass';
-          bassFilter.frequency.setValueAtTime(190, now);
+          bassFilter.frequency.setValueAtTime(210, now);
 
-          bassGain.gain.setValueAtTime(0.001, now);
-          bassGain.gain.linearRampToValueAtTime(0.055, now + 0.09);
-          bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+          bassGain.gain.setValueAtTime(0.0008, now);
+          bassGain.gain.linearRampToValueAtTime(comp.bassGain, now + 0.06);
+          bassGain.gain.exponentialRampToValueAtTime(0.0008, now + chordDur);
 
           bassOsc.connect(bassFilter);
           bassFilter.connect(bassGain);
-          bassGain.connect(audioCtx.destination);
+          bassGain.connect(this.musicBus);
 
           bassOsc.start(now);
-          bassOsc.stop(now + 1.4);
+          bassOsc.stop(now + chordDur + 0.04);
         }
+
+        // 4. Regional Rhythmic / Atmospheric Percussion Layer
+        this.triggerThemePercussion(audioCtx, this.musicBus, comp.percussion, step, now);
 
         this.stepIndex += 1;
       } catch {
         // Ignore transient audio device errors
       }
-    }, 320);
+    }, comp.stepMs);
+  }
+
+  private static triggerThemePercussion(
+    ctx: AudioContext,
+    bus: GainNode,
+    kind: ThemeComposition['percussion'],
+    step: number,
+    now: number
+  ): void {
+    if (kind === 'none') return;
+
+    if (kind === 'clockwork') {
+      // Crisp alternating high/low mechanical escapement tick-tock every step
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      const isAccent = step % 2 === 0;
+      osc.frequency.setValueAtTime(isAccent ? 1480 : 1080, now);
+      osc.frequency.exponentialRampToValueAtTime(isAccent ? 620 : 480, now + 0.032);
+      gain.gain.setValueAtTime(isAccent ? 0.014 : 0.009, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.036);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(now);
+      osc.stop(now + 0.04);
+      return;
+    }
+
+    if (kind === 'forest_pulse' && (step % 4 === 0 || step % 8 === 6)) {
+      // Soft hollow nocturnal frame drum
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.14);
+      gain.gain.setValueAtTime(0.028, now);
+      gain.gain.exponentialRampToValueAtTime(0.0006, now + 0.16);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(now);
+      osc.stop(now + 0.17);
+      return;
+    }
+
+    if (kind === 'castle_beat' && step % 2 === 0) {
+      // Subtle driving baroque low pulse on downbeats, muted click on offbeats
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const isDown = step % 4 === 0;
+      osc.type = isDown ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(isDown ? 105 : 240, now);
+      osc.frequency.exponentialRampToValueAtTime(isDown ? 46 : 95, now + 0.09);
+      gain.gain.setValueAtTime(isDown ? 0.03 : 0.011, now);
+      gain.gain.exponentialRampToValueAtTime(0.0006, now + 0.1);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(now);
+      osc.stop(now + 0.11);
+      return;
+    }
+
+    if (kind === 'crypt_drip' && (step % 8 === 3 || step % 16 === 11)) {
+      // Subtle echoing subterranean resonance ping
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1120, now);
+      osc.frequency.exponentialRampToValueAtTime(840, now + 0.11);
+      gain.gain.setValueAtTime(0.009, now);
+      gain.gain.exponentialRampToValueAtTime(0.0004, now + 0.13);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(now);
+      osc.stop(now + 0.14);
+      return;
+    }
+
+    if (kind === 'timpani' && (step % 4 === 0 || step % 4 === 2 || step % 8 === 7)) {
+      // Urgent boss/throne war timpani strike
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const accent = step % 4 === 0;
+      osc.frequency.setValueAtTime(accent ? 132 : 98, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+      gain.gain.setValueAtTime(accent ? 0.042 : 0.024, now);
+      gain.gain.exponentialRampToValueAtTime(0.0006, now + 0.18);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
   }
 
   public static stopMusic(): void {
@@ -237,15 +675,16 @@ export class GothicAudioEngine {
   }
 
   public static playSwordSlash(): void {
-    this.playTone('sawtooth', 520, 115, 0.14, 0.08);
+    this.playTone('sawtooth', 540, 115, 0.14, 0.08);
+    this.playTone('triangle', 980, 320, 0.09, 0.035);
   }
 
   public static playWhipCrack(): void {
-    this.playTone('square', 880, 190, 0.11, 0.085);
+    this.playTone('square', 920, 185, 0.11, 0.082);
   }
 
   public static playArcaneCast(): void {
-    this.playTone('sine', 340, 680, 0.18, 0.075);
+    this.playTone('sine', 340, 720, 0.18, 0.075);
   }
 
   public static playThunderClap(): void {
@@ -261,7 +700,13 @@ export class GothicAudioEngine {
   }
 
   public static playEnemyHit(isKill = false): void {
-    this.playTone('square', isKill ? 240 : 180, isKill ? 48 : 72, isKill ? 0.28 : 0.14, 0.09);
+    this.playTone(
+      'square',
+      isKill ? 240 : 180,
+      isKill ? 48 : 72,
+      isKill ? 0.28 : 0.14,
+      0.09
+    );
   }
 
   public static playPlayerHurt(): void {
@@ -311,7 +756,6 @@ export class GothicAudioEngine {
 
     try {
       const now = ctx.currentTime;
-      // Metallic chain snap + ascending gothic rune resonance
       const snapOsc = ctx.createOscillator();
       const snapGain = ctx.createGain();
       snapOsc.type = 'sawtooth';
@@ -351,7 +795,6 @@ export class GothicAudioEngine {
 
     try {
       const now = ctx.currentTime;
-      // Heavy stone & wrought-iron cathedral portal grinding open
       const rumble = ctx.createOscillator();
       const rumbleFilter = ctx.createBiquadFilter();
       const rumbleGain = ctx.createGain();
@@ -369,7 +812,6 @@ export class GothicAudioEngine {
       rumble.start(now);
       rumble.stop(now + 0.8);
 
-      // Subtle iron hinge creak
       const creak = ctx.createOscillator();
       const creakGain = ctx.createGain();
       creak.type = 'triangle';
@@ -394,13 +836,12 @@ export class GothicAudioEngine {
 
     try {
       const now = ctx.currentTime;
-      // Noble Dark-Baroque Triumph Fanfare (D minor -> D major Picardy Third resolution)
       const notes = [
         { f: 293.66, t: 0.0, d: 0.22 },
         { f: 349.23, t: 0.16, d: 0.22 },
         { f: 440.0, t: 0.32, d: 0.26 },
         { f: 587.33, t: 0.52, d: 0.95 },
-        { f: 739.99, t: 0.54, d: 0.95 }, // F#5 noble Picardy resolution
+        { f: 739.99, t: 0.54, d: 0.95 },
       ];
       notes.forEach(({ f, t, d }) => {
         const osc = ctx.createOscillator();
@@ -516,7 +957,6 @@ export class GothicAudioEngine {
 
     try {
       const now = ctx.currentTime;
-      // Low cathedral brass horn + guttural dark resonance
       const freqs = [73.42 * pitchScale, 110.0 * pitchScale, 146.83 * pitchScale];
       freqs.forEach((f, idx) => {
         const osc = ctx.createOscillator();
@@ -549,9 +989,7 @@ export class GothicAudioEngine {
 
     try {
       const now = ctx.currentTime;
-      // Dramatic umbral collapse rumble
       this.playTone('sawtooth', 120, 34, 0.85, 0.09);
-      // Majestic cathedral resolution chord
       const chord = [
         { f: 146.83, t: 0.25, d: 1.3 },
         { f: 220.0, t: 0.35, d: 1.25 },

@@ -1,14 +1,12 @@
 /**
  * @module Art/GothicHeroRenderer
- * High-Resolution (128x128, 2x Supersampled) Illustrated 2D Dark-Fantasy Hero Sprite Generator.
- * Uses smooth HTML5 Canvas2D Bezier curves, multi-stop lighting gradients, metallic speculars,
- * layered gothic vestments, anatomical proportions, and continuous frame kinematics for all 3 protagonists:
- * - Kaelen Vane (Guardião do Eclipse — Runic Greatsword, Midnight Coat & Flowing Blue-Gold Mantle)
- * - Sylvara Noctis (Caçadora da Lua Sangrenta — Silver Chain-Whip, Crimson Corset & Flowing Scarf)
- * - Vaelen Thorne (Feiticeiro do Véu Abissal — Levitating Astral Grimoire & Indigo Aristocrat Robes)
- *
- * Generates 12 dedicated fluid animations per protagonist:
- * idle, walk, run, jump, fall, land, attack-ground, attack-air, cast, dodge, hurt, death.
+ * True 2x-Supersampled HD (256x256) Illustrated 2D Dark-Fantasy Hero Sprite Generator.
+ * Renders all 3 playable protagonists with refined anatomical proportions, layered gothic
+ * garments & drapery folds, multi-lock flowing hair with luminous sheen, rim lighting,
+ * character-unique weapons with runic detail, and fluid weapon motion smears:
+ * - Kaelen Vane (Guardião do Eclipse — Runic Greatsword, Midnight Coat & Plated Surcoat)
+ * - Sylvara Noctis (Caçadora da Lua Sangrenta — Articulated Silver Chain-Whip & Crimson Corset)
+ * - Vaelen Thorne (Feiticeiro do Véu Abissal — Levitating Open Grimoire & Astral Aristocrat Robes)
  */
 
 import Phaser from 'phaser';
@@ -18,19 +16,19 @@ export type HeroArtId = 'kaelen' | 'sylvara' | 'vaelen';
 interface HeroPoseSpec {
   key: string;
   hero: HeroArtId;
-  hipY: number; // Vertical body offset (breathing, crouch, jump, collapse)
-  torsoLean: number; // Radians-like horizontal lean (-0.3 to +0.4)
+  hipY: number;
+  torsoLean: number;
   headTilt: number;
-  backThighAngle: number; // Degrees from vertical down
+  backThighAngle: number;
   backShinAngle: number;
   frontThighAngle: number;
   frontShinAngle: number;
   backArmAngle: number;
   frontArmAngle: number;
   frontForearmAngle: number;
-  capeSweep: number; // How far cape trails backward
-  capeLift: number; // Vertical billow of cape
-  hairWind: number; // Dynamic hair trail
+  capeSweep: number;
+  capeLift: number;
+  hairWind: number;
   weaponState:
     | 'ready'
     | 'carried'
@@ -41,15 +39,16 @@ interface HeroPoseSpec {
     | 'cast'
     | 'victory'
     | 'dropped';
-  castGlow?: number; // 0..1 arcane circle glow
-  victoryGlow?: number; // 0..1 heroic stage-clear triumph aura
-  airBurstGlow?: number; // 0..1 subtle aerodynamic air-push impulse under boots on double-jump
+  castGlow?: number;
+  victoryGlow?: number;
+  airBurstGlow?: number;
   damageFlash?: boolean;
-  collapseProgress?: number; // 0..1 for death sequence
+  collapseProgress?: number;
 }
 
 interface HeroPalette {
   ink: string;
+  rimLight: string;
   skinBase: string;
   skinShadow: string;
   skinLight: string;
@@ -58,9 +57,11 @@ interface HeroPalette {
   hairHighlight: string;
   eyeGlow: string;
   capeOuter: string;
+  capeOuterDeep: string;
   capeInner: string;
   capeHighlight: string;
   scarf: string;
+  scarfShadow: string;
   armorDark: string;
   armorMid: string;
   armorLight: string;
@@ -73,68 +74,77 @@ interface HeroPalette {
 
 const HERO_PALETTES: Record<HeroArtId, HeroPalette> = {
   kaelen: {
-    ink: '#090710',
-    skinBase: '#f3d7c3',
-    skinShadow: '#c79f88',
-    skinLight: '#fff0e4',
-    hairDark: '#92400e',
+    ink: '#07050c',
+    rimLight: 'rgba(186, 230, 253, 0.55)',
+    skinBase: '#f3d5c0',
+    skinShadow: '#be9179',
+    skinLight: '#fff3e8',
+    hairDark: '#78350f',
     hairMid: '#d97706',
-    hairHighlight: '#fde047',
+    hairHighlight: '#fef08a',
     eyeGlow: '#38bdf8',
-    capeOuter: '#0f2942',
-    capeInner: '#7f1d1d',
-    capeHighlight: '#0284c7',
-    scarf: '#dc2626',
-    armorDark: '#111827',
-    armorMid: '#263447',
+    capeOuter: '#102d47',
+    capeOuterDeep: '#071321',
+    capeInner: '#881322',
+    capeHighlight: '#1e5b88',
+    scarf: '#b91c1c',
+    scarfShadow: '#690f17',
+    armorDark: '#0f172a',
+    armorMid: '#243447',
     armorLight: '#64748b',
     trimGold: '#d4a33b',
     trimBright: '#fef08a',
-    clothAccent: '#1e3a5f',
+    clothAccent: '#1b3656',
     bladeCore: '#e2e8f0',
     bladeGlow: '#ef4444',
   },
   sylvara: {
-    ink: '#09060d',
-    skinBase: '#f7dfd4',
-    skinShadow: '#cca495',
-    skinLight: '#fff3ee',
+    ink: '#08050c',
+    rimLight: 'rgba(253, 164, 175, 0.5)',
+    skinBase: '#f7ddd2',
+    skinShadow: '#c5998a',
+    skinLight: '#fff5f0',
     hairDark: '#475569',
     hairMid: '#cbd5e1',
     hairHighlight: '#ffffff',
     eyeGlow: '#f43f5e',
     capeOuter: '#4c0519',
+    capeOuterDeep: '#22020b',
     capeInner: '#9f1239',
-    capeHighlight: '#f43f5e',
-    scarf: '#0ea5e9',
-    armorDark: '#14111f',
-    armorMid: '#2c2238',
-    armorLight: '#7c6f91',
+    capeHighlight: '#be123c',
+    scarf: '#0284c7',
+    scarfShadow: '#075985',
+    armorDark: '#120f1c',
+    armorMid: '#2d213a',
+    armorLight: '#85779c',
     trimGold: '#e2e8f0',
     trimBright: '#ffffff',
-    clothAccent: '#881337',
+    clothAccent: '#7f1231',
     bladeCore: '#f8fafc',
     bladeGlow: '#f59e0b',
   },
   vaelen: {
-    ink: '#07060f',
-    skinBase: '#e6e4f2',
-    skinShadow: '#b0acc9',
-    skinLight: '#f8f7ff',
+    ink: '#06050e',
+    rimLight: 'rgba(165, 180, 252, 0.6)',
+    skinBase: '#e8e5f4',
+    skinShadow: '#ada7c9',
+    skinLight: '#faf9ff',
     hairDark: '#312e81',
     hairMid: '#6366f1',
-    hairHighlight: '#e0e7ff',
+    hairHighlight: '#eef2ff',
     eyeGlow: '#38bdf8',
-    capeOuter: '#17133a',
+    capeOuter: '#17133c',
+    capeOuterDeep: '#09071d',
     capeInner: '#4c1d95',
-    capeHighlight: '#6366f1',
-    scarf: '#f59e0b',
-    armorDark: '#0f0d24',
-    armorMid: '#241f52',
+    capeHighlight: '#4f46e5',
+    scarf: '#d97706',
+    scarfShadow: '#78350f',
+    armorDark: '#0e0c22',
+    armorMid: '#231d52',
     armorLight: '#6366f1',
     trimGold: '#eab308',
     trimBright: '#fef08a',
-    clothAccent: '#3730a3',
+    clothAccent: '#312e81',
     bladeCore: '#38bdf8',
     bladeGlow: '#c084fc',
   },
@@ -165,23 +175,28 @@ export class GothicHeroRenderer {
 
   private static drawHeroFrame(scene: Phaser.Scene, spec: HeroPoseSpec): void {
     if (scene.textures.exists(spec.key)) return;
-    const canvasTex = scene.textures.createCanvas(spec.key, 128, 128);
+    // True 2x-Supersampled 256x256 HD Canvas (drawn in crisp 128x128 logical coordinates scaled 2x)
+    const canvasTex = scene.textures.createCanvas(spec.key, 256, 256);
     if (!canvasTex) return;
     const ctx = canvasTex.getContext();
-    ctx.clearRect(0, 0, 128, 128);
+    ctx.clearRect(0, 0, 256, 256);
+    ctx.save();
+    ctx.scale(2, 2);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
     const pal = HERO_PALETTES[spec.hero];
     const collapse = spec.collapseProgress ?? 0;
 
-    // Ground contact shadow
-    ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(62 + collapse * 10, 118, 22 + collapse * 16, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    // Subtle localized foot shadow (main dynamic ground shadow is handled live by Player.ts)
+    if (collapse > 0.15) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(62 + collapse * 10, 118, 22 + collapse * 16, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     const hipX = 62 + spec.torsoLean * 14 + collapse * 6;
     const hipY = 74 + spec.hipY + collapse * 32;
@@ -196,16 +211,27 @@ export class GothicHeroRenderer {
     const shoulderX = hipX + spec.torsoLean * 16;
     const shoulderY = hipY - 26;
     const headX = shoulderX + spec.torsoLean * 6 + 2;
-    const headY = shoulderY - 13;
+    const headY = shoulderY - 13.5;
 
-    // 1. Flowing Layered Gothic Cape (Behind Character)
-    this.drawFlowingCape(ctx, pal, shoulderX, shoulderY, hipX, hipY, spec.capeSweep, spec.capeLift);
+    // 1. Multi-Layered Pleated Gothic Cape (Behind Character)
+    this.drawFlowingCape(
+      ctx,
+      pal,
+      spec.hero,
+      shoulderX,
+      shoulderY,
+      hipX,
+      hipY,
+      spec.capeSweep,
+      spec.capeLift
+    );
 
     // 2. Back Arm (Secondary arm behind torso)
     this.drawArticulatedArm(
       ctx,
       pal,
-      shoulderX - 3,
+      spec.hero,
+      shoulderX - 3.5,
       shoulderY + 2,
       spec.backArmAngle,
       spec.backArmAngle - 20,
@@ -234,22 +260,23 @@ export class GothicHeroRenderer {
       false
     );
 
-    // 5. Coat Skirt / Armored Tassets (Layered Gothic Hip Vestment)
-    this.drawCoatTassets(ctx, pal, hipX, hipY, spec.capeSweep);
+    // 5. Layered Coat Skirt, Armored Tassets & Flowing Waist Sash
+    this.drawCoatTassets(ctx, pal, spec.hero, hipX, hipY, spec.capeSweep);
 
-    // 6. Sculpted Torso, Layered Gothic Breastplate & Gold Filigree
-    this.drawTorsoAndArmor(ctx, pal, hipX, hipY, shoulderX, shoulderY);
+    // 6. Sculpted Torso, Hero-Specific Vestments, Breastplate & Gold Filigree
+    this.drawTorsoAndArmor(ctx, pal, spec.hero, hipX, hipY, shoulderX, shoulderY);
 
-    // 7. Flowing Gothic Neck Scarf / High Collar
-    this.drawScarfAndCollar(ctx, pal, shoulderX, shoulderY, spec.capeSweep, spec.capeLift);
+    // 7. Aristocratic High Collar & Flowing Neck Scarf
+    this.drawScarfAndCollar(ctx, pal, spec.hero, shoulderX, shoulderY, spec.capeSweep, spec.capeLift);
 
-    // 8. Sculpted Anime-Gothic Head, Sharp Profile, Expressive Eye & Layered Hair
+    // 8. Detailed Anime-Gothic Head, Shaded Profile, Expressive Eye & Multi-Lock Flowing Hair
     this.drawHeadAndHair(ctx, pal, spec.hero, headX, headY, spec.headTilt, spec.hairWind);
 
-    // 9. Front Arm, Pauldron & Hero Signature Weapon
+    // 9. Front Arm, Sculpted Pauldron & Hero Signature Weapon with Motion Arc
     const handPos = this.drawArticulatedArm(
       ctx,
       pal,
+      spec.hero,
       shoulderX + 2,
       shoulderY + 2,
       spec.frontArmAngle,
@@ -264,42 +291,65 @@ export class GothicHeroRenderer {
       this.drawArcaneCastCircle(ctx, pal, handPos.x + 12, handPos.y - 4, spec.castGlow);
     }
 
-    // 10a. Heroic Stage-Clear Triumph Aura (golden-crimson vertical beam & crest ring)
+    // 10a. Heroic Stage-Clear Triumph Aura
     if (spec.victoryGlow && spec.victoryGlow > 0) {
       ctx.save();
       const vg = spec.victoryGlow;
-      const haloGrad = ctx.createRadialGradient(shoulderX, shoulderY - 8, 4, shoulderX, shoulderY - 8, 46);
-      haloGrad.addColorStop(0, `rgba(254, 240, 138, ${0.42 * vg})`);
-      haloGrad.addColorStop(0.55, `rgba(212, 163, 59, ${0.22 * vg})`);
+      const haloGrad = ctx.createRadialGradient(
+        shoulderX,
+        shoulderY - 8,
+        4,
+        shoulderX,
+        shoulderY - 8,
+        48
+      );
+      haloGrad.addColorStop(0, `rgba(254, 240, 138, ${0.46 * vg})`);
+      haloGrad.addColorStop(0.55, `rgba(212, 163, 59, ${0.24 * vg})`);
       haloGrad.addColorStop(1, 'rgba(212, 163, 59, 0)');
       ctx.fillStyle = haloGrad;
       ctx.beginPath();
-      ctx.arc(shoulderX, shoulderY - 8, 46, 0, Math.PI * 2);
+      ctx.arc(shoulderX, shoulderY - 8, 48, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = `rgba(254, 240, 138, ${0.7 * vg})`;
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = `rgba(254, 240, 138, ${0.75 * vg})`;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.ellipse(hipX, 114, 26 + vg * 8, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(hipX, 114, 26 + vg * 8, 4.8, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 10b. Subtle Aerodynamic Air-Push Arc under Boots on Second Jump (Zero cords/ropes)
+    // 10b. Crisp Aerodynamic Air-Push Arc under Boots on Second Jump
     if (spec.airBurstGlow && spec.airBurstGlow > 0) {
       ctx.save();
-      ctx.globalAlpha = spec.airBurstGlow * 0.65;
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = spec.airBurstGlow * 0.72;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.ellipse(hipX, hipY + 36, 18 + (1 - spec.airBurstGlow) * 8, 5, 0, 0.12 * Math.PI, 0.88 * Math.PI);
+      ctx.ellipse(
+        hipX,
+        hipY + 36,
+        18 + (1 - spec.airBurstGlow) * 8,
+        4.8,
+        0,
+        0.12 * Math.PI,
+        0.88 * Math.PI
+      );
       ctx.stroke();
 
-      ctx.globalAlpha = spec.airBurstGlow * 0.42;
+      ctx.globalAlpha = spec.airBurstGlow * 0.48;
       ctx.strokeStyle = pal.eyeGlow;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.ellipse(hipX, hipY + 41, 13 + (1 - spec.airBurstGlow) * 6, 3.5, 0, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.ellipse(
+        hipX,
+        hipY + 41,
+        13 + (1 - spec.airBurstGlow) * 6,
+        3.2,
+        0,
+        0.15 * Math.PI,
+        0.85 * Math.PI
+      );
       ctx.stroke();
       ctx.restore();
     }
@@ -308,11 +358,12 @@ export class GothicHeroRenderer {
     if (spec.damageFlash) {
       ctx.save();
       ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.38)';
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.36)';
       ctx.fillRect(0, 0, 128, 128);
       ctx.restore();
     }
 
+    ctx.restore();
     ctx.restore();
     canvasTex.refresh();
   }
@@ -320,6 +371,7 @@ export class GothicHeroRenderer {
   private static drawFlowingCape(
     ctx: CanvasRenderingContext2D,
     pal: HeroPalette,
+    hero: HeroArtId,
     sx: number,
     sy: number,
     hx: number,
@@ -327,49 +379,84 @@ export class GothicHeroRenderer {
     sweep: number,
     lift: number
   ): void {
-    const tipX = hx - 24 - sweep * 2.2;
-    const tipY = hy + 34 - lift * 1.8;
+    const lengthBonus = hero === 'vaelen' ? 6 : hero === 'kaelen' ? 3 : 0;
+    const tipX = hx - 25 - sweep * 2.25;
+    const tipY = hy + 34 + lengthBonus - lift * 1.85;
     const midX = hx - 14 - sweep * 1.4;
     const midY = hy + 16 - lift;
 
-    // Inner lining (crimson / royal accent)
     ctx.save();
+
+    // Inner velvet lining (deep crimson / violet gradient)
+    const innerGrad = ctx.createLinearGradient(sx, sy, tipX + 10, tipY + 4);
+    innerGrad.addColorStop(0, pal.capeInner);
+    innerGrad.addColorStop(1, '#1a050c');
     ctx.beginPath();
     ctx.moveTo(sx - 4, sy);
     ctx.quadraticCurveTo(midX + 6, midY, tipX + 12, tipY + 4);
-    ctx.lineTo(hx + 2, hy + 26 - lift * 0.6);
+    ctx.lineTo(hx + 3, hy + 26 - lift * 0.55);
     ctx.closePath();
-    ctx.fillStyle = pal.capeInner;
+    ctx.fillStyle = innerGrad;
     ctx.fill();
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Outer cape drape with gradient lighting
-    const grad = ctx.createLinearGradient(sx, sy, tipX, tipY);
-    grad.addColorStop(0, pal.capeHighlight);
-    grad.addColorStop(0.45, pal.capeOuter);
-    grad.addColorStop(1, '#07060d');
-
-    ctx.beginPath();
-    ctx.moveTo(sx - 5, sy - 2);
-    ctx.quadraticCurveTo(midX - 6, midY - 4, tipX, tipY);
-    ctx.quadraticCurveTo(tipX + 10, tipY - 4, tipX + 16, tipY + 5);
-    ctx.quadraticCurveTo(midX + 2, midY + 4, sx + 2, sy + 6);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    // Golden hem filigree line
-    ctx.beginPath();
-    ctx.moveTo(tipX + 2, tipY - 2);
-    ctx.quadraticCurveTo(tipX + 10, tipY - 6, tipX + 15, tipY + 2);
-    ctx.strokeStyle = pal.trimGold;
     ctx.lineWidth = 1.6;
     ctx.stroke();
+
+    // Main outer cape silhouette with swallowtail split hem
+    const outerGrad = ctx.createLinearGradient(sx, sy - 4, tipX, tipY);
+    outerGrad.addColorStop(0, pal.capeHighlight);
+    outerGrad.addColorStop(0.38, pal.capeOuter);
+    outerGrad.addColorStop(1, pal.capeOuterDeep);
+
+    ctx.beginPath();
+    ctx.moveTo(sx - 5.5, sy - 2);
+    ctx.quadraticCurveTo(midX - 7, midY - 4, tipX - 2, tipY - 1);
+    ctx.quadraticCurveTo(tipX + 6, tipY - 5, tipX + 10, tipY + 1);
+    ctx.quadraticCurveTo(tipX + 14, tipY - 2, tipX + 18, tipY + 5);
+    ctx.quadraticCurveTo(midX + 3, midY + 4, sx + 2, sy + 6);
+    ctx.closePath();
+    ctx.fillStyle = outerGrad;
+    ctx.fill();
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Sculpted drapery shadow pleats along the cape cloth
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(sx - 3, sy + 3);
+    ctx.quadraticCurveTo(midX - 1, midY + 1, tipX + 7, tipY - 1);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(sx - 1, sy + 5);
+    ctx.quadraticCurveTo(midX + 3, midY + 3, tipX + 14, tipY + 3);
+    ctx.stroke();
+
+    // Crisp moonlight rim-highlight along top wind edge of cape
+    ctx.strokeStyle = pal.rimLight;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(sx - 5, sy - 1);
+    ctx.quadraticCurveTo(midX - 6, midY - 3, tipX + 1, tipY - 1);
+    ctx.stroke();
+
+    // Ornate double-line golden embroidered hem filigree
+    ctx.strokeStyle = pal.trimGold;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(tipX + 1, tipY - 2.5);
+    ctx.quadraticCurveTo(tipX + 10, tipY - 5.5, tipX + 16.5, tipY + 2.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = pal.trimBright;
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(tipX + 3, tipY - 4.5);
+    ctx.quadraticCurveTo(tipX + 10, tipY - 7, tipX + 15.5, tipY);
+    ctx.stroke();
+
     ctx.restore();
   }
 
@@ -393,112 +480,181 @@ export class GothicHeroRenderer {
     const ankleY = Math.min(116, kneeY + Math.cos(sRad) * shinLen);
 
     ctx.save();
-    // Thigh (fitted dark trousers + cuisse armor)
+    // Sculpted Tapered Thigh (fitted dark trousers + armored cuisse)
+    const thighGrad = ctx.createLinearGradient(hipX - 4, hipY, kneeX + 4, kneeY);
+    thighGrad.addColorStop(0, isBack ? pal.armorDark : pal.armorMid);
+    thighGrad.addColorStop(0.55, isBack ? '#090d16' : pal.armorDark);
+    thighGrad.addColorStop(1, '#070910');
+
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 11;
+    ctx.lineWidth = 10.6;
     ctx.beginPath();
     ctx.moveTo(hipX, hipY);
     ctx.lineTo(kneeX, kneeY);
     ctx.stroke();
 
-    ctx.strokeStyle = isBack ? pal.armorDark : pal.armorMid;
-    ctx.lineWidth = 7.5;
+    ctx.strokeStyle = thighGrad;
+    ctx.lineWidth = 7.4;
     ctx.beginPath();
     ctx.moveTo(hipX, hipY);
     ctx.lineTo(kneeX, kneeY);
     ctx.stroke();
 
-    // Shin (tall armored gothic greave boot)
+    // Specular thigh edge on front leg
+    if (!isBack) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(hipX + 1.5, hipY + 1);
+      ctx.lineTo(kneeX + 1.5, kneeY - 2);
+      ctx.stroke();
+    }
+
+    // Tall Armored Gothic Greave Boot
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 9.4;
     ctx.beginPath();
     ctx.moveTo(kneeX, kneeY);
     ctx.lineTo(ankleX, ankleY);
     ctx.stroke();
 
-    const bootGrad = ctx.createLinearGradient(kneeX - 4, kneeY, ankleX + 4, ankleY);
+    const bootGrad = ctx.createLinearGradient(kneeX - 3, kneeY, ankleX + 4, ankleY);
     bootGrad.addColorStop(0, isBack ? pal.armorDark : pal.armorLight);
-    bootGrad.addColorStop(0.5, isBack ? '#0a0e17' : pal.armorMid);
+    bootGrad.addColorStop(0.48, isBack ? '#0a0e17' : pal.armorMid);
     bootGrad.addColorStop(1, pal.armorDark);
     ctx.strokeStyle = bootGrad;
-    ctx.lineWidth = 6.5;
+    ctx.lineWidth = 6.2;
     ctx.beginPath();
     ctx.moveTo(kneeX, kneeY);
     ctx.lineTo(ankleX, ankleY);
     ctx.stroke();
 
-    // Sculpted Knee-Guard Plate
+    // Shin Armor Straps & Gold Trim Buckles
+    const midShinX = (kneeX + ankleX) * 0.5;
+    const midShinY = (kneeY + ankleY) * 0.5;
+    if (!isBack) {
+      ctx.strokeStyle = pal.trimGold;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(midShinX - 3, midShinY - 1);
+      ctx.lineTo(midShinX + 3.2, midShinY + 0.5);
+      ctx.stroke();
+    }
+
+    // Pointed Armored Knee-Cop (Poleyn)
     ctx.fillStyle = isBack ? pal.armorMid : pal.armorLight;
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(kneeX + 1.5, kneeY, 4.2, 0, Math.PI * 2);
+    ctx.moveTo(kneeX - 3, kneeY - 3.5);
+    ctx.lineTo(kneeX + 5.2, kneeY - 1);
+    ctx.lineTo(kneeX + 3.6, kneeY + 4);
+    ctx.lineTo(kneeX - 3.2, kneeY + 3);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Gold knee accent
     if (!isBack) {
       ctx.fillStyle = pal.trimGold;
-      ctx.fillRect(kneeX, kneeY - 1.5, 3, 3);
+      ctx.fillRect(kneeX, kneeY - 1.5, 2.8, 2.6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(kneeX + 0.6, kneeY - 1.2, 1.1, 1.1);
     }
 
-    // Pointed Gothic Boot Foot
+    // Pointed Sabaton Gothic Boot Foot with Metallic Heel & Toe Cap
     ctx.fillStyle = isBack ? '#0b0f1a' : pal.armorMid;
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
-    ctx.moveTo(ankleX - 4, ankleY - 2);
-    ctx.lineTo(ankleX + 10, ankleY + 1);
-    ctx.lineTo(ankleX + 8, ankleY + 4);
+    ctx.moveTo(ankleX - 4, ankleY - 2.2);
+    ctx.lineTo(ankleX + 10.5, ankleY + 0.8);
+    ctx.lineTo(ankleX + 9.2, ankleY + 4);
     ctx.lineTo(ankleX - 5, ankleY + 4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Boot buckle highlight
+    // Boot cuff & metallic buckle
     ctx.fillStyle = pal.trimGold;
-    ctx.fillRect(ankleX - 1, ankleY - 3, 5, 2.2);
+    ctx.fillRect(ankleX - 1.5, ankleY - 3, 5, 2);
+    if (!isBack) {
+      ctx.fillStyle = pal.armorLight;
+      ctx.beginPath();
+      ctx.moveTo(ankleX + 4, ankleY - 0.5);
+      ctx.lineTo(ankleX + 9.5, ankleY + 1);
+      ctx.lineTo(ankleX + 8.5, ankleY + 2.6);
+      ctx.lineTo(ankleX + 4, ankleY + 1.8);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 
   private static drawCoatTassets(
     ctx: CanvasRenderingContext2D,
     pal: HeroPalette,
+    hero: HeroArtId,
     hx: number,
     hy: number,
     sweep: number
   ): void {
     ctx.save();
-    const grad = ctx.createLinearGradient(hx, hy, hx - 12 - sweep, hy + 22);
+    const tailLen = hero === 'vaelen' ? 24 : 20;
+    const grad = ctx.createLinearGradient(hx, hy, hx - 12 - sweep, hy + tailLen);
     grad.addColorStop(0, pal.clothAccent);
-    grad.addColorStop(1, pal.armorDark);
+    grad.addColorStop(0.65, pal.armorDark);
+    grad.addColorStop(1, '#06050b');
 
+    // Primary gothic longcoat skirt
     ctx.beginPath();
-    ctx.moveTo(hx - 8, hy - 2);
-    ctx.lineTo(hx + 8, hy - 2);
-    ctx.quadraticCurveTo(hx + 11, hy + 10, hx + 6, hy + 18);
-    ctx.lineTo(hx - 4 - sweep * 0.7, hy + 20);
-    ctx.quadraticCurveTo(hx - 12 - sweep * 0.9, hy + 11, hx - 8, hy - 2);
+    ctx.moveTo(hx - 8.5, hy - 2);
+    ctx.lineTo(hx + 8.5, hy - 2);
+    ctx.quadraticCurveTo(hx + 11.5, hy + 10, hx + 6.5, hy + tailLen - 2);
+    ctx.lineTo(hx + 1, hy + tailLen - 5);
+    ctx.lineTo(hx - 4.5 - sweep * 0.72, hy + tailLen);
+    ctx.quadraticCurveTo(hx - 12.5 - sweep * 0.92, hy + 11, hx - 8.5, hy - 2);
     ctx.closePath();
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.7;
     ctx.stroke();
 
-    // Gold hem trim
-    ctx.strokeStyle = pal.trimGold;
-    ctx.lineWidth = 1.5;
+    // Cloth fold lines & gold embroidered lower border
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(hx - 4 - sweep * 0.65, hy + 18);
-    ctx.lineTo(hx + 5, hy + 16);
+    ctx.moveTo(hx - 1, hy + 1);
+    ctx.lineTo(hx - 3 - sweep * 0.35, hy + tailLen - 3);
     ctx.stroke();
+
+    ctx.strokeStyle = pal.trimGold;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(hx - 4.5 - sweep * 0.65, hy + tailLen - 1.8);
+    ctx.lineTo(hx + 5.5, hy + tailLen - 3.6);
+    ctx.stroke();
+
+    // Flowing Waist Sash Ribbon (gives strong dynamic silhouette)
+    ctx.fillStyle = pal.scarf;
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(hx - 6, hy + 1);
+    ctx.quadraticCurveTo(hx - 14 - sweep * 0.55, hy + 8, hx - 16 - sweep * 0.85, hy + 16);
+    ctx.lineTo(hx - 11 - sweep * 0.7, hy + 17.5);
+    ctx.quadraticCurveTo(hx - 9 - sweep * 0.4, hy + 9, hx - 2, hy + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
     ctx.restore();
   }
 
   private static drawTorsoAndArmor(
     ctx: CanvasRenderingContext2D,
     pal: HeroPalette,
+    hero: HeroArtId,
     hx: number,
     hy: number,
     sx: number,
@@ -510,85 +666,212 @@ export class GothicHeroRenderer {
     chestGrad.addColorStop(0.45, pal.armorMid);
     chestGrad.addColorStop(1, pal.armorDark);
 
-    // Tapered heroic V-torso cuirass
+    // Hero-tailored anatomical torso silhouette (wider shoulders for Kaelen, sleek waist for Sylvara)
+    const shoulderHalf = hero === 'sylvara' ? 8.5 : 10.5;
+    const waistHalf = hero === 'sylvara' ? 5.6 : 7.0;
+
     ctx.beginPath();
-    ctx.moveTo(sx - 10, sy);
-    ctx.lineTo(sx + 10, sy);
-    ctx.lineTo(hx + 7, hy + 2);
-    ctx.lineTo(hx - 7, hy + 2);
+    ctx.moveTo(sx - shoulderHalf, sy);
+    ctx.lineTo(sx + shoulderHalf, sy);
+    ctx.lineTo(hx + waistHalf, hy + 2);
+    ctx.lineTo(hx - waistHalf, hy + 2);
     ctx.closePath();
     ctx.fillStyle = chestGrad;
     ctx.fill();
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.0;
     ctx.stroke();
 
-    // Vertical sternum ridge + gothic gold filigree V + layered gorget plate
-    ctx.strokeStyle = pal.trimGold;
-    ctx.lineWidth = 1.8;
+    if (hero === 'kaelen') {
+      // Kaelen: Sculpted Obsidian-Steel Breastplate, Twin Heraldic Lapels & Silver Gorget
+      ctx.fillStyle = pal.clothAccent;
+      ctx.beginPath();
+      ctx.moveTo(sx - 7, sy + 1);
+      ctx.lineTo(sx + 1, sy + 15);
+      ctx.lineTo(sx + 8, sy + 1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = pal.trimGold;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sx - 7, sy + 1.5);
+      ctx.lineTo(sx + 1, sy + 15);
+      ctx.lineTo(sx + 8, sy + 1.5);
+      ctx.stroke();
+
+      // Abdominal segmented armor plates
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(hx - 4.5, hy - 8);
+      ctx.lineTo(hx + 5.5, hy - 8);
+      ctx.moveTo(hx - 4, hy - 5);
+      ctx.lineTo(hx + 5, hy - 5);
+      ctx.stroke();
+    } else if (hero === 'sylvara') {
+      // Sylvara: Burgundy Laced Gothic Corset + Silver Throwing-Dagger Bandolier
+      ctx.fillStyle = pal.clothAccent;
+      ctx.beginPath();
+      ctx.moveTo(sx - 6.5, sy + 3);
+      ctx.lineTo(sx + 7, sy + 3);
+      ctx.lineTo(hx + 5.2, hy);
+      ctx.lineTo(hx - 5.2, hy);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cross-lacing gold/silver stitches
+      ctx.strokeStyle = pal.trimBright;
+      ctx.lineWidth = 0.9;
+      for (let i = 0; i < 3; i++) {
+        const ly = sy + 6 + i * 5;
+        ctx.beginPath();
+        ctx.moveTo(sx - 2, ly);
+        ctx.lineTo(sx + 3, ly + 3);
+        ctx.moveTo(sx + 3, ly);
+        ctx.lineTo(sx - 2, ly + 3);
+        ctx.stroke();
+      }
+
+      // Diagonal leather bandolier across chest with silver hilt tips
+      ctx.strokeStyle = '#1f1629';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(sx - 7, sy + 2);
+      ctx.lineTo(hx + 6, hy - 2);
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(sx - 2, sy + 7, 2.5, 4);
+      ctx.fillRect(sx + 1.5, sy + 11, 2.5, 4);
+    } else {
+      // Vaelen: Aristocratic Indigo-Gold Runic Vestments & Layered Chest Mantle
+      ctx.fillStyle = pal.clothAccent;
+      ctx.beginPath();
+      ctx.moveTo(sx - 6, sy + 1);
+      ctx.lineTo(sx + 6, sy + 1);
+      ctx.lineTo(hx + 4, hy);
+      ctx.lineTo(hx - 4, hy);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = pal.trimGold;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx - 5, sy + 2);
+      ctx.lineTo(hx - 3, hy - 1);
+      ctx.moveTo(sx + 5, sy + 2);
+      ctx.lineTo(hx + 3, hy - 1);
+      ctx.moveTo(sx, sy + 3);
+      ctx.lineTo(hx, hy - 2);
+      ctx.stroke();
+
+      // Glowing astral diamond sigil on chest
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(sx + 1, sy + 5);
+      ctx.lineTo(sx + 4, sy + 9);
+      ctx.lineTo(sx + 1, sy + 13);
+      ctx.lineTo(sx - 2, sy + 9);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Specular chest rim highlight
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(sx - 6, sy + 2);
-    ctx.lineTo(sx + 1, sy + 14);
-    ctx.lineTo(sx + 7, sy + 2);
+    ctx.moveTo(sx + shoulderHalf - 2.5, sy + 1.5);
+    ctx.lineTo(hx + waistHalf - 1.5, hy - 3);
     ctx.stroke();
 
-    // Subtle specular highlight along chest ridge for richer metallic depth
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-    ctx.lineWidth = 1.2;
+    // Central Eclipse Brooch Clasp at sternum
+    ctx.fillStyle = pal.trimGold;
     ctx.beginPath();
-    ctx.moveTo(sx - 7, sy + 1.5);
-    ctx.lineTo(sx - 2, sy + 11);
-    ctx.stroke();
-
-    // Chest crimson eclipse gem clasp
+    ctx.arc(sx + 1, sy + 6, 3.0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = pal.bladeGlow;
     ctx.beginPath();
-    ctx.arc(sx + 1, sy + 8, 2.1, 0, Math.PI * 2);
+    ctx.arc(sx + 1, sy + 6, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ornate Leather & Gold Cross-Belt at Waist
+    // Sculpted Leather & Gilded Waist Belt + Ornate Buckle
     ctx.fillStyle = pal.armorDark;
-    ctx.fillRect(hx - 8, hy - 3, 16, 6);
+    ctx.fillRect(hx - waistHalf - 1, hy - 3.2, (waistHalf + 1) * 2, 6);
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(hx - 8, hy - 3, 16, 6);
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(hx - waistHalf - 1, hy - 3.2, (waistHalf + 1) * 2, 6);
 
     ctx.fillStyle = pal.trimGold;
-    ctx.fillRect(hx - 2, hy - 3.5, 6, 7);
+    ctx.fillRect(hx - 2.2, hy - 3.8, 6.2, 7.2);
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 1.0;
+    ctx.strokeRect(hx - 2.2, hy - 3.8, 6.2, 7.2);
     ctx.fillStyle = pal.trimBright;
-    ctx.fillRect(hx, hy - 1.5, 2.5, 3);
+    ctx.fillRect(hx - 0.2, hy - 1.8, 2.6, 3.2);
     ctx.restore();
   }
 
   private static drawScarfAndCollar(
     ctx: CanvasRenderingContext2D,
     pal: HeroPalette,
+    hero: HeroArtId,
     sx: number,
     sy: number,
     sweep: number,
     lift: number
   ): void {
     ctx.save();
-    // Streaming scarf tail
+    // Dual-layer streaming scarf tail with shadow underside
     ctx.beginPath();
-    ctx.moveTo(sx - 4, sy - 2);
-    ctx.quadraticCurveTo(sx - 18 - sweep, sy - 5 - lift * 0.7, sx - 28 - sweep * 1.4, sy + 4 - lift);
-    ctx.lineTo(sx - 22 - sweep * 1.2, sy + 9 - lift * 0.8);
-    ctx.quadraticCurveTo(sx - 12 - sweep * 0.6, sy + 2, sx + 2, sy + 3);
+    ctx.moveTo(sx - 4, sy - 1);
+    ctx.quadraticCurveTo(
+      sx - 18 - sweep,
+      sy - 6 - lift * 0.7,
+      sx - 30 - sweep * 1.45,
+      sy + 4 - lift
+    );
+    ctx.lineTo(sx - 23 - sweep * 1.2, sy + 9.5 - lift * 0.8);
+    ctx.quadraticCurveTo(sx - 12 - sweep * 0.6, sy + 2.5, sx + 2, sy + 3);
     ctx.closePath();
-    ctx.fillStyle = pal.scarf;
+    const scarfGrad = ctx.createLinearGradient(sx, sy - 3, sx - 28 - sweep, sy + 8);
+    scarfGrad.addColorStop(0, pal.scarf);
+    scarfGrad.addColorStop(1, pal.scarfShadow);
+    ctx.fillStyle = scarfGrad;
     ctx.fill();
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // High gothic aristocratic collar wrap
-    ctx.fillStyle = pal.scarf;
+    // High Gothic Aristocratic Upright Collar (iconic Castlevania silhouette!)
+    ctx.fillStyle = pal.armorDark;
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(sx + 1, sy - 1, 9, 4.5, 0, 0, Math.PI * 2);
+    ctx.moveTo(sx - 8, sy);
+    ctx.lineTo(sx - 11.5, sy - 9.5);
+    ctx.lineTo(sx - 3, sy - 6);
+    ctx.lineTo(sx + 6, sy - 6.5);
+    ctx.lineTo(sx + 8, sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Gold trim along upright collar
+    ctx.strokeStyle = pal.trimGold;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(sx - 11, sy - 9);
+    ctx.lineTo(sx - 3, sy - 5.8);
+    ctx.lineTo(sx + 6, sy - 6.2);
+    ctx.stroke();
+
+    // Front wrapped scarf fold
+    ctx.fillStyle = hero === 'vaelen' ? pal.clothAccent : pal.scarf;
+    ctx.beginPath();
+    ctx.ellipse(sx + 1, sy - 0.8, 8.8, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
   }
@@ -606,101 +889,171 @@ export class GothicHeroRenderer {
     ctx.translate(hx, hy);
     ctx.rotate(tilt * 0.12);
 
-    // Neck
+    // Sculpted Neck with Cast Shadow
     ctx.fillStyle = pal.skinShadow;
     ctx.fillRect(-3, 5, 6, 8);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(-3, 5, 6, 2.5);
 
-    // Back Hair Volume (Long gothic locks trailing behind)
-    const hairGrad = ctx.createLinearGradient(-14, -12, 10, 12);
+    // Back Hair Volume — Multi-lock flowing gothic mane
+    const hairGrad = ctx.createLinearGradient(-15, -13, 10, 16);
     hairGrad.addColorStop(0, pal.hairHighlight);
-    hairGrad.addColorStop(0.45, pal.hairMid);
+    hairGrad.addColorStop(0.42, pal.hairMid);
     hairGrad.addColorStop(1, pal.hairDark);
 
-    ctx.fillStyle = hairGrad;
-    ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 2;
+    const backLockLen = hero === 'sylvara' ? 28 : hero === 'vaelen' ? 23 : 19;
 
-    const backLockLen = hero === 'sylvara' ? 24 : hero === 'vaelen' ? 20 : 16;
+    // Deep shadow hair under-layer
+    ctx.fillStyle = pal.hairDark;
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(-4, -8);
-    ctx.quadraticCurveTo(-15 - hairWind, -4, -18 - hairWind * 1.3, backLockLen * 0.65);
-    ctx.lineTo(-10 - hairWind * 0.7, backLockLen * 0.45);
-    ctx.quadraticCurveTo(-13 - hairWind, 10, -8 - hairWind, backLockLen * 0.85);
-    ctx.lineTo(-1, 6);
+    ctx.moveTo(-4, -7);
+    ctx.quadraticCurveTo(-18 - hairWind * 1.1, -1, -21 - hairWind * 1.45, backLockLen * 0.78);
+    ctx.lineTo(-12 - hairWind * 0.8, backLockLen * 0.58);
+    ctx.quadraticCurveTo(-14 - hairWind, 12, -9 - hairWind * 0.9, backLockLen * 0.96);
+    ctx.lineTo(0, 6);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Sculpted Anime-Gothic Face Profile (Jawline + Chin + Cheek)
-    const skinGrad = ctx.createLinearGradient(-6, -8, 8, 8);
+    // Primary luminous trailing hair locks
+    ctx.fillStyle = hairGrad;
+    ctx.beginPath();
+    ctx.moveTo(-4, -9);
+    ctx.quadraticCurveTo(-15 - hairWind, -4, -18 - hairWind * 1.3, backLockLen * 0.62);
+    ctx.lineTo(-10 - hairWind * 0.7, backLockLen * 0.42);
+    ctx.quadraticCurveTo(-12 - hairWind * 0.9, 9, -7 - hairWind * 0.8, backLockLen * 0.82);
+    ctx.lineTo(-1, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Sculpted Anime-Gothic Face Profile (Forehead, Nose Bridge, Lips, Jawline)
+    const skinGrad = ctx.createLinearGradient(-6, -8, 9, 8);
     skinGrad.addColorStop(0, pal.skinLight);
-    skinGrad.addColorStop(0.65, pal.skinBase);
+    skinGrad.addColorStop(0.6, pal.skinBase);
     skinGrad.addColorStop(1, pal.skinShadow);
 
     ctx.beginPath();
     ctx.moveTo(-6, -7);
-    ctx.quadraticCurveTo(6, -9, 8.5, -2);
-    ctx.lineTo(9.5, 1.5); // subtle nose bridge
-    ctx.lineTo(8, 3.5);
-    ctx.lineTo(6.5, 7.2); // defined chin
-    ctx.lineTo(-2, 7.5);
+    ctx.quadraticCurveTo(6.2, -9.2, 8.6, -2.2);
+    ctx.lineTo(9.8, 1.3); // sharp nose bridge
+    ctx.lineTo(8.3, 2.7);
+    ctx.lineTo(8.6, 4.1); // subtle upper lip contour
+    ctx.lineTo(6.7, 7.3); // noble chin
+    ctx.lineTo(-1.8, 7.6);
     ctx.quadraticCurveTo(-7, 5, -6, -7);
     ctx.closePath();
     ctx.fillStyle = skinGrad;
     ctx.fill();
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 1.9;
+    ctx.lineWidth = 1.65;
     ctx.stroke();
 
-    // Piercing Luminous Anime-Gothic Eye + Brow
-    ctx.fillStyle = pal.ink;
+    // Cheek & Jaw subtle shading
+    ctx.fillStyle = 'rgba(130, 82, 72, 0.22)';
     ctx.beginPath();
-    ctx.moveTo(2.5, -1.5);
-    ctx.lineTo(7.5, -2.2);
-    ctx.lineTo(7.2, 0.5);
-    ctx.lineTo(3, 0.8);
+    ctx.moveTo(-4, 2);
+    ctx.lineTo(6, 5.5);
+    ctx.lineTo(5.8, 7.0);
+    ctx.lineTo(-2, 7.2);
     ctx.closePath();
+    ctx.fill();
+
+    // Expressive Detailed Eye (Sclera, Upper Lash, Luminous Iris, Specular Catchlight)
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(5.4, -0.5, 2.5, 1.3, -0.08, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = pal.eyeGlow;
-    ctx.fillRect(4.2, -1.1, 2.8, 1.7);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(5.2, -1.0, 1.1, 1.0);
-
-    // Expressive Brow
-    ctx.strokeStyle = pal.hairDark;
-    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(2, -3.5);
-    ctx.lineTo(7.5, -4.2);
+    ctx.arc(5.8, -0.5, 1.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#09070e';
+    ctx.beginPath();
+    ctx.arc(6.0, -0.5, 0.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(5.3, -0.9, 0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sharp upper eyelid lash
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.moveTo(2.4, -1.4);
+    ctx.quadraticCurveTo(5.4, -2.5, 7.9, -1.7);
     ctx.stroke();
 
-    // Sculpted Sweeping Hair Bangs & Crown Spikes
+    // Expressive Determined Brow
+    ctx.strokeStyle = pal.hairDark;
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.moveTo(2.1, -3.5);
+    ctx.lineTo(7.8, -4.3);
+    ctx.stroke();
+
+    // Sculpted Crown Hair & Sweeping Front Bangs
     ctx.fillStyle = hairGrad;
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 1.9;
+    ctx.lineWidth = 1.65;
     ctx.beginPath();
-    ctx.moveTo(-9, 1);
-    ctx.quadraticCurveTo(-13, -8, -4, -12);
-    ctx.lineTo(1, -15);
-    ctx.lineTo(3, -10.5);
-    ctx.lineTo(10.5, -11.5);
-    ctx.quadraticCurveTo(10, -4, 7.5, -1.5);
-    ctx.lineTo(4.5, -5.5);
-    ctx.lineTo(1, -1.5);
-    ctx.lineTo(-2, -5);
-    ctx.lineTo(-6, 2);
+    ctx.moveTo(-9.5, 1.5);
+    ctx.quadraticCurveTo(-13.5, -8.5, -4, -12.5);
+    ctx.lineTo(1.2, -15.4);
+    ctx.lineTo(3.4, -10.8);
+    ctx.lineTo(11, -11.8);
+    ctx.quadraticCurveTo(10.5, -4.2, 7.8, -1.4);
+    ctx.lineTo(5.2, -5.6);
+    ctx.lineTo(1.5, -1.2);
+    ctx.lineTo(-1.8, -5.2);
+    ctx.lineTo(-4.8, 2.4);
+    ctx.lineTo(-6.5, -2.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Specular Hair Sheen Arc
+    // Multi-strand Hair Sheen Ribbons
     ctx.strokeStyle = pal.hairHighlight;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(-5, -8.5);
-    ctx.quadraticCurveTo(1, -11, 6, -8.5);
+    ctx.moveTo(-6, -8.6);
+    ctx.quadraticCurveTo(1, -11.4, 6.8, -8.6);
     ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(-4, -9.8);
+    ctx.quadraticCurveTo(1.5, -12.1, 5.5, -9.8);
+    ctx.stroke();
+
+    // Hero-Unique Headgear Accent (Vaelen: Golden Astral Circlet; Sylvara: Crimson Ribbon)
+    if (hero === 'vaelen') {
+      ctx.strokeStyle = pal.trimGold;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-4, -7.2);
+      ctx.quadraticCurveTo(3, -8.4, 8.2, -5.6);
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(6.6, -6.5, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (hero === 'sylvara') {
+      ctx.fillStyle = '#e11d48';
+      ctx.beginPath();
+      ctx.ellipse(-6.5, -5.5, 3.2, 1.7, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -708,6 +1061,7 @@ export class GothicHeroRenderer {
   private static drawArticulatedArm(
     ctx: CanvasRenderingContext2D,
     pal: HeroPalette,
+    hero: HeroArtId,
     sx: number,
     sy: number,
     upperDeg: number,
@@ -715,7 +1069,7 @@ export class GothicHeroRenderer {
     isBack: boolean
   ): { x: number; y: number } {
     const upperLen = 14;
-    const foreLen = 14;
+    const foreLen = 14.5;
     const uRad = (upperDeg * Math.PI) / 180;
     const fRad = (forearmDeg * Math.PI) / 180;
 
@@ -727,68 +1081,93 @@ export class GothicHeroRenderer {
     ctx.save();
     // Upper arm sleeve
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 8.5;
+    ctx.lineWidth = 8.0;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.lineTo(elbowX, elbowY);
     ctx.stroke();
 
     ctx.strokeStyle = isBack ? pal.armorDark : pal.armorMid;
-    ctx.lineWidth = 5.5;
+    ctx.lineWidth = 5.2;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.lineTo(elbowX, elbowY);
     ctx.stroke();
 
-    // Armored Forearm Vambrace
+    // Armored Forearm Vambrace with gold cuff ring
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 7.6;
     ctx.beginPath();
     ctx.moveTo(elbowX, elbowY);
     ctx.lineTo(handX, handY);
     ctx.stroke();
 
-    ctx.strokeStyle = isBack ? pal.armorDark : pal.armorLight;
-    ctx.lineWidth = 5;
+    const vambraceGrad = ctx.createLinearGradient(elbowX, elbowY, handX, handY);
+    vambraceGrad.addColorStop(0, isBack ? pal.armorDark : pal.armorMid);
+    vambraceGrad.addColorStop(1, isBack ? pal.armorDark : pal.armorLight);
+    ctx.strokeStyle = vambraceGrad;
+    ctx.lineWidth = 4.8;
     ctx.beginPath();
     ctx.moveTo(elbowX, elbowY);
     ctx.lineTo(handX, handY);
     ctx.stroke();
 
-    // Gauntlet Hand
+    // Articulated Armored Gauntlet Hand
     ctx.fillStyle = isBack ? pal.armorDark : pal.armorLight;
     ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(handX, handY, 3.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Layered Sculpted Shoulder Pauldron (Front shoulder gets ornate layered plates)
     if (!isBack) {
-      const pGrad = ctx.createLinearGradient(sx - 7, sy - 6, sx + 7, sy + 6);
+      ctx.fillStyle = pal.trimGold;
+      ctx.beginPath();
+      ctx.arc(handX, handY, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Layered Gothic Shoulder Pauldron (Double-tiered with gold filigree & specular rim)
+    if (!isBack) {
+      const pGrad = ctx.createLinearGradient(sx - 8, sy - 7, sx + 8, sy + 7);
       pGrad.addColorStop(0, pal.armorLight);
-      pGrad.addColorStop(0.55, pal.armorMid);
+      pGrad.addColorStop(0.5, pal.armorMid);
       pGrad.addColorStop(1, pal.armorDark);
 
       ctx.fillStyle = pGrad;
       ctx.strokeStyle = pal.ink;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.75;
       ctx.beginPath();
-      ctx.moveTo(sx - 8, sy + 2);
-      ctx.quadraticCurveTo(sx - 5, sy - 8, sx + 4, sy - 6);
-      ctx.quadraticCurveTo(sx + 10, sy - 2, sx + 7, sy + 5);
+      ctx.moveTo(sx - 8.5, sy + 2.5);
+      ctx.quadraticCurveTo(sx - 5.5, sy - 8.5, sx + 4.5, sy - 6.5);
+      ctx.quadraticCurveTo(sx + 10.5, sy - 2, sx + 7.5, sy + 5.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Gold trim ridge on pauldron
+      // Secondary laminated pauldron plate
       ctx.strokeStyle = pal.trimGold;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(sx - 6, sy + 1);
-      ctx.quadraticCurveTo(sx, sy - 4, sx + 6, sy + 2);
+      ctx.moveTo(sx - 6.8, sy + 1.4);
+      ctx.quadraticCurveTo(sx + 0.5, sy - 4.2, sx + 6.6, sy + 2.4);
       ctx.stroke();
+
+      // Top metallic specular highlight
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(sx - 3.5, sy - 5.2);
+      ctx.quadraticCurveTo(sx + 1, sy - 6.2, sx + 5.5, sy - 3.4);
+      ctx.stroke();
+
+      if (hero === 'vaelen') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(sx + 1, sy - 2, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
@@ -809,80 +1188,91 @@ export class GothicHeroRenderer {
 
     ctx.save();
     if (hero === 'kaelen') {
-      // Ornate Runic Gothic Greatsword
+      // Ornate Runic Gothic Greatsword with Built-in Motion Smear on Strikes
       let angle = -0.55;
-      let ox = hx;
-      let oy = hy;
-      if (spec.weaponState === 'carried') {
-        angle = -2.35;
-      } else if (spec.weaponState === 'windup') {
-        angle = -2.65;
-      } else if (spec.weaponState === 'strike') {
-        angle = 0.05;
-      } else if (spec.weaponState === 'follow') {
-        angle = 0.65;
-      } else if (spec.weaponState === 'air_slash') {
-        angle = -0.35;
-      } else if (spec.weaponState === 'cast') {
-        angle = -1.45;
-      } else if (spec.weaponState === 'victory') {
-        angle = -1.57;
-      }
+      if (spec.weaponState === 'carried') angle = -2.35;
+      else if (spec.weaponState === 'windup') angle = -2.65;
+      else if (spec.weaponState === 'strike') angle = 0.05;
+      else if (spec.weaponState === 'follow') angle = 0.65;
+      else if (spec.weaponState === 'air_slash') angle = -0.32;
+      else if (spec.weaponState === 'cast') angle = -1.45;
+      else if (spec.weaponState === 'victory') angle = -1.57;
 
-      ctx.translate(ox, oy);
+      ctx.translate(hx, hy);
       ctx.rotate(angle);
 
-      // Pommel & Grip
+      // Dynamic luminous blade swing trail behind blade during active strike frames
+      if (spec.weaponState === 'strike' || spec.weaponState === 'air_slash') {
+        const smearGrad = ctx.createLinearGradient(12, -26, 46, 0);
+        smearGrad.addColorStop(0, 'rgba(220, 38, 38, 0)');
+        smearGrad.addColorStop(0.55, 'rgba(239, 68, 68, 0.36)');
+        smearGrad.addColorStop(1, 'rgba(254, 240, 138, 0.72)');
+        ctx.fillStyle = smearGrad;
+        ctx.beginPath();
+        ctx.moveTo(8, -3);
+        ctx.quadraticCurveTo(32, -26, 52, -3);
+        ctx.lineTo(44, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Leather-wrapped grip & jeweled pommel
       ctx.fillStyle = pal.armorDark;
       ctx.strokeStyle = pal.ink;
-      ctx.lineWidth = 1.6;
-      ctx.fillRect(-10, -2, 12, 4);
-      ctx.strokeRect(-10, -2, 12, 4);
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-11, -2.1, 13, 4.2);
+      ctx.strokeRect(-11, -2.1, 13, 4.2);
       ctx.fillStyle = pal.trimGold;
       ctx.beginPath();
-      ctx.arc(-11, 0, 3, 0, Math.PI * 2);
+      ctx.arc(-12, 0, 3.1, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Winged Gothic Crossguard
+      // Winged Gothic Crossguard with filigree tips
       ctx.fillStyle = pal.trimGold;
       ctx.beginPath();
-      ctx.moveTo(0, -9.5);
-      ctx.lineTo(5.5, -3);
-      ctx.lineTo(5.5, 3);
-      ctx.lineTo(0, 9.5);
-      ctx.lineTo(-2, 0);
+      ctx.moveTo(0, -10.5);
+      ctx.lineTo(6, -3.4);
+      ctx.lineTo(6, 3.4);
+      ctx.lineTo(0, 10.5);
+      ctx.lineTo(-2.2, 0);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Crimson Ruby Jewel in Crossguard
+      // Crimson Eclipse Gem in Crossguard
       ctx.fillStyle = '#ef4444';
       ctx.beginPath();
-      ctx.arc(2, 0, 2.3, 0, Math.PI * 2);
+      ctx.arc(2.2, 0, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(1.7, -0.6, 0.8, 0, Math.PI * 2);
       ctx.fill();
 
-      // Tapered Two-Tone Steel & Crimson-Runed Blade
-      const bladeLen = spec.weaponState === 'strike' ? 48 : spec.weaponState === 'victory' ? 46 : 42;
+      // Tapered Two-Tone Damascus Steel Blade with Crimson-Gold Runic Fuller
+      const bladeLen =
+        spec.weaponState === 'strike' ? 50 : spec.weaponState === 'victory' ? 48 : 44;
       const bladeGrad = ctx.createLinearGradient(4, -5, 4, 5);
       bladeGrad.addColorStop(0, '#ffffff');
-      bladeGrad.addColorStop(0.45, pal.bladeCore);
-      bladeGrad.addColorStop(1, '#64748b');
+      bladeGrad.addColorStop(0.42, pal.bladeCore);
+      bladeGrad.addColorStop(0.54, '#94a3b8');
+      bladeGrad.addColorStop(1, '#475569');
 
       ctx.beginPath();
-      ctx.moveTo(4, -4.4);
-      ctx.lineTo(bladeLen - 8, -3.3);
+      ctx.moveTo(4, -4.6);
+      ctx.lineTo(bladeLen - 9, -3.4);
       ctx.lineTo(bladeLen, 0);
-      ctx.lineTo(bladeLen - 8, 3.3);
-      ctx.lineTo(4, 4.4);
+      ctx.lineTo(bladeLen - 9, 3.4);
+      ctx.lineTo(4, 4.6);
       ctx.closePath();
       ctx.fillStyle = bladeGrad;
       ctx.fill();
       ctx.strokeStyle = pal.ink;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Glowing Fuller Groove & Victory Radiant Gleam
+      // Glowing Runic Fuller Groove
       ctx.strokeStyle =
         spec.weaponState === 'victory'
           ? '#fef08a'
@@ -895,71 +1285,140 @@ export class GothicHeroRenderer {
       ctx.lineTo(bladeLen - 11, 0);
       ctx.stroke();
 
+      // Blade top razor specular edge
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(6, -3.5);
+      ctx.lineTo(bladeLen - 9, -2.5);
+      ctx.stroke();
+
       if (spec.weaponState === 'victory') {
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
         ctx.beginPath();
-        ctx.arc(bladeLen - 4, 0, 3.8, 0, Math.PI * 2);
+        ctx.arc(bladeLen - 4, 0, 4.2, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (hero === 'sylvara') {
-      // Barbed Silver-Gold Hunter Chain-Whip
+      // Articulated Barbed Silver-Gold Hunter Chain-Whip
       ctx.translate(hx, hy);
       if (spec.weaponState === 'strike' || spec.weaponState === 'air_slash') {
-        // Extended crackling silver-gold whip
-        ctx.strokeStyle = pal.ink;
-        ctx.lineWidth = 5;
+        // Crackling energy ribbon behind chain-whip
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+        ctx.lineWidth = 9;
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(22, -6, 48, 0);
+        ctx.quadraticCurveTo(22, -7, 50, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(22, -7, 50, 0);
         ctx.stroke();
 
         ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(22, -6, 48, 0);
+        ctx.quadraticCurveTo(22, -7, 50, 0);
         ctx.stroke();
+
+        // Articulated silver links along curve
+        ctx.fillStyle = '#ffffff';
+        for (let t = 0.15; t <= 0.85; t += 0.14) {
+          const lx = (1 - t) * (1 - t) * 0 + 2 * (1 - t) * t * 22 + t * t * 50;
+          const ly = 2 * (1 - t) * t * -7;
+          ctx.beginPath();
+          ctx.arc(lx, ly, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         // Whip Tip Star Flare
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(50, 0, 5.2, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(48, 0, 4.5, 0, Math.PI * 2);
+        ctx.arc(50, 0, 2.8, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // Coiled Whip Handle + Glowing Silver Links
+        // Ornate Whip Handle + Coiled Silver Links
         ctx.strokeStyle = pal.ink;
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 4.0;
         ctx.beginPath();
-        ctx.arc(5, 6, 8, 0, Math.PI * 1.7);
+        ctx.arc(5.5, 6.5, 8.5, 0, Math.PI * 1.75);
         ctx.stroke();
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.arc(5, 6, 8, 0, Math.PI * 1.7);
+        ctx.arc(5.5, 6.5, 8.5, 0, Math.PI * 1.75);
         ctx.stroke();
         ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(-2, -3, 5, 10);
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-2.5, -3.5, 5, 11);
+        ctx.strokeRect(-2.5, -3.5, 5, 11);
       }
     } else {
-      // Vaelen Thorne — Floating Astral Grimoire & Abyssal Catalyst Orb
-      const orbX = spec.weaponState === 'strike' || spec.weaponState === 'cast' ? hx + 14 : sx + 18;
+      // Vaelen Thorne — Levitating Open Astral Grimoire + Orbiting Astrolabe & Catalyst Orb
+      const orbX =
+        spec.weaponState === 'strike' || spec.weaponState === 'cast' ? hx + 15 : sx + 19;
       const orbY = spec.weaponState === 'windup' ? sy - 16 : hy - 8;
 
-      const glowGrad = ctx.createRadialGradient(orbX, orbY, 1, orbX, orbY, 14);
+      // Ambient astral aura
+      const glowGrad = ctx.createRadialGradient(orbX, orbY, 1, orbX, orbY, 16);
       glowGrad.addColorStop(0, '#ffffff');
-      glowGrad.addColorStop(0.4, '#38bdf8');
-      glowGrad.addColorStop(0.75, 'rgba(139, 92, 246, 0.5)');
+      glowGrad.addColorStop(0.38, '#38bdf8');
+      glowGrad.addColorStop(0.72, 'rgba(139, 92, 246, 0.55)');
       glowGrad.addColorStop(1, 'rgba(139, 92, 246, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(orbX, orbY, 14, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, 16, 0, Math.PI * 2);
       ctx.fill();
 
-      // Orbiting Golden Astrolabe Ring
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 1.6;
+      // Open Illuminated Grimoire below the orb
+      ctx.save();
+      ctx.translate(orbX, orbY + 8);
+      ctx.fillStyle = '#3b0764';
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.ellipse(orbX, orbY, 10, 4.5, -0.45, 0, Math.PI * 2);
+      ctx.moveTo(-9, 1);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(9, 1);
+      ctx.lineTo(7, -3);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-7, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.moveTo(-7.5, 0);
+      ctx.lineTo(0, 2.4);
+      ctx.lineTo(7.5, 0);
+      ctx.lineTo(6, -2.5);
+      ctx.lineTo(0, -0.5);
+      ctx.lineTo(-6, -2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Dual Orbiting Golden Astrolabe Rings
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(orbX, orbY, 11, 4.4, -0.45, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.ellipse(orbX, orbY, 9, 3.6, 0.55, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
@@ -974,20 +1433,31 @@ export class GothicHeroRenderer {
   ): void {
     ctx.save();
     ctx.globalAlpha = Math.min(1, intensity);
-    const r = 11 + intensity * 6;
-    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.3);
+    const r = 11 + intensity * 6.5;
+    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.4);
     grad.addColorStop(0, '#ffffff');
     grad.addColorStop(0.4, pal.eyeGlow);
     grad.addColorStop(1, 'rgba(192, 132, 252, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 1.3, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r * 1.4, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = pal.trimBright;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner sacred hexagram rune diamond
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 0.75);
+    ctx.lineTo(cx + r * 0.75, cy);
+    ctx.lineTo(cx, cy + r * 0.75);
+    ctx.lineTo(cx - r * 0.75, cy);
+    ctx.closePath();
     ctx.stroke();
     ctx.restore();
   }
@@ -1106,7 +1576,6 @@ export class GothicHeroRenderer {
 
     const doubleJumpSpecs: HeroPoseSpec[] = [
       {
-        // Frame 0: Mid-air knee tuck & torso coil gathering upward momentum
         key: `${p}_double_jump_0`,
         hero,
         hipY: 1,
@@ -1126,7 +1595,6 @@ export class GothicHeroRenderer {
         airBurstGlow: 0.35,
       },
       {
-        // Frame 1: Explosive natural aerial push-off — lead knee drives high, trailing leg kicks down, arms lift
         key: `${p}_double_jump_1`,
         hero,
         hipY: -8,
@@ -1146,7 +1614,6 @@ export class GothicHeroRenderer {
         airBurstGlow: 1.0,
       },
       {
-        // Frame 2: Peak upward vault extension with natural body balance
         key: `${p}_double_jump_2`,
         hero,
         hipY: -9,
@@ -1166,7 +1633,6 @@ export class GothicHeroRenderer {
         airBurstGlow: 0.45,
       },
       {
-        // Frame 3: Smooth crest transition ready for fall, air attack, or dodge
         key: `${p}_double_jump_3`,
         hero,
         hipY: -5,
@@ -1479,12 +1945,12 @@ export class GothicHeroRenderer {
         torsoLean: -0.1,
         headTilt: -0.2,
         backThighAngle: -16,
-        backShinAngle: -8,
+        backShinAngle: -10,
         frontThighAngle: 18,
-        frontShinAngle: 6,
-        backArmAngle: 45,
-        frontArmAngle: 66,
-        frontForearmAngle: 98,
+        frontShinAngle: 4,
+        backArmAngle: -28,
+        frontArmAngle: 48,
+        frontForearmAngle: 86,
         capeSweep: 12,
         capeLift: 8,
         hairWind: 10,
@@ -1495,14 +1961,14 @@ export class GothicHeroRenderer {
         key: `${p}_cast_1`,
         hero,
         hipY: -2,
-        torsoLean: 0.18,
-        headTilt: -0.1,
-        backThighAngle: -24,
-        backShinAngle: -12,
+        torsoLean: 0.22,
+        headTilt: -0.15,
+        backThighAngle: -22,
+        backShinAngle: -14,
         frontThighAngle: 24,
-        frontShinAngle: 4,
-        backArmAngle: -34,
-        frontArmAngle: 84,
+        frontShinAngle: 2,
+        backArmAngle: -36,
+        frontArmAngle: 86,
         frontForearmAngle: 94,
         capeSweep: 18,
         capeLift: 12,
@@ -1514,39 +1980,20 @@ export class GothicHeroRenderer {
         key: `${p}_cast_2`,
         hero,
         hipY: 0,
-        torsoLean: 0.22,
+        torsoLean: 0.12,
         headTilt: 0,
-        backThighAngle: -20,
-        backShinAngle: -10,
-        frontThighAngle: 20,
-        frontShinAngle: 4,
-        backArmAngle: -28,
-        frontArmAngle: 76,
-        frontForearmAngle: 86,
-        capeSweep: 14,
-        capeLift: 7,
-        hairWind: 10,
-        weaponState: 'cast',
-        castGlow: 0.65,
-      },
-      {
-        key: `${p}_cast_3`,
-        hero,
-        hipY: 0,
-        torsoLean: 0.08,
-        headTilt: 0,
-        backThighAngle: -12,
+        backThighAngle: -14,
         backShinAngle: -8,
-        frontThighAngle: 14,
+        frontThighAngle: 16,
         frontShinAngle: 4,
-        backArmAngle: -18,
-        frontArmAngle: 30,
-        frontForearmAngle: 52,
-        capeSweep: 7,
-        capeLift: 3,
-        hairWind: 4,
+        backArmAngle: -22,
+        frontArmAngle: 42,
+        frontForearmAngle: 64,
+        capeSweep: 10,
+        capeLift: 6,
+        hairWind: 8,
         weaponState: 'ready',
-        castGlow: 0.2,
+        castGlow: 0.35,
       },
     ];
 
@@ -1554,28 +2001,28 @@ export class GothicHeroRenderer {
       {
         key: `${p}_hurt_0`,
         hero,
-        hipY: 4,
-        torsoLean: -0.32,
-        headTilt: -0.45,
-        backThighAngle: -10,
+        hipY: 2,
+        torsoLean: -0.34,
+        headTilt: 0.35,
+        backThighAngle: -14,
         backShinAngle: -20,
-        frontThighAngle: 26,
+        frontThighAngle: 24,
         frontShinAngle: 10,
-        backArmAngle: -42,
+        backArmAngle: -44,
         frontArmAngle: -30,
-        frontForearmAngle: -10,
+        frontForearmAngle: -18,
         capeSweep: 14,
         capeLift: 8,
-        hairWind: 12,
+        hairWind: 10,
         weaponState: 'carried',
         damageFlash: true,
       },
       {
         key: `${p}_hurt_1`,
         hero,
-        hipY: 2,
-        torsoLean: -0.18,
-        headTilt: -0.2,
+        hipY: 3,
+        torsoLean: -0.22,
+        headTilt: 0.2,
         backThighAngle: -12,
         backShinAngle: -12,
         frontThighAngle: 18,

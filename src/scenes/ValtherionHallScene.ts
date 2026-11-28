@@ -9,6 +9,7 @@
 
 import Phaser from 'phaser';
 import { GothicAudioEngine } from '../audio/GothicAudioEngine';
+import { CombatSystem } from '../combat/CombatSystem';
 import { EventBus } from '../core/EventBus';
 import { GameEngine } from '../core/GameEngine';
 import { InputManager } from '../core/InputManager';
@@ -79,6 +80,8 @@ export class ValtherionHallScene extends Phaser.Scene {
   public create(): void {
     this.isTransitioningRoom = false;
     this.isBossIntroActive = false;
+    this.isScenePaused = false;
+    CombatSystem.setExternallyPaused(false);
     this.enemiesSlainInStage = 0;
     this.activeMiniBoss = undefined;
 
@@ -258,13 +261,17 @@ export class ValtherionHallScene extends Phaser.Scene {
     };
     this.scale.on('resize', onResize);
 
-    // 10. Multiplatform Input Manager & Continuous Vampiric Music
+    // 10. Multiplatform Input Manager & Automatic Regional Soundtrack Switching
     this.inputManager = new InputManager(this);
-    GothicAudioEngine.startGothicTheme();
+    GothicAudioEngine.setMusicForBiome(
+      this.currentRoom.biome,
+      this.currentRoom.stageNumber
+    );
 
     // Event Listeners for Pause, Respawn, Potion Consumption, Weapon Swap & In-Stage Map Fast Travel
     this.unsubscribePause = EventBus.on('game:set_paused', (paused) => {
       this.isScenePaused = paused;
+      CombatSystem.setExternallyPaused(paused);
       if (!this.sys || !this.physics || !this.physics.world) {
         return;
       }
@@ -339,6 +346,7 @@ export class ValtherionHallScene extends Phaser.Scene {
     const cleanupSceneListeners = () => {
       this.scale.off('resize', onResize);
       this.inputManager?.destroy();
+      CombatSystem.setExternallyPaused(false);
       this.unsubscribePause?.();
       this.unsubscribePause = undefined;
       this.unsubscribePotionDrank?.();
@@ -357,19 +365,20 @@ export class ValtherionHallScene extends Phaser.Scene {
   }
 
   private applyResponsiveCameraFraming(
-    viewportWidth: number,
-    viewportHeight: number,
+    bufferWidth: number,
+    bufferHeight: number,
     force = false
   ): void {
-    const safeW = Math.max(260, Math.round(viewportWidth));
-    const safeH = Math.max(220, Math.round(viewportHeight));
+    const dpr = GameEngine.getRenderDpr();
+    const safeW = Math.max(260, Math.round(bufferWidth / dpr));
+    const safeH = Math.max(220, Math.round(bufferHeight / dpr));
 
-    // Ignore minor mobile browser bar / HUD micro-resize jitter (< 56px) so camera zoom stays 100% locked
+    // Ignore minor mobile browser bar / HUD micro-resize jitter (< 52px) so camera zoom stays 100% locked
     if (
       !force &&
       this.lastFramedWidth > 0 &&
-      Math.abs(safeW - this.lastFramedWidth) < 56 &&
-      Math.abs(safeH - this.lastFramedHeight) < 56
+      Math.abs(safeW - this.lastFramedWidth) < 52 &&
+      Math.abs(safeH - this.lastFramedHeight) < 52
     ) {
       return;
     }
@@ -379,15 +388,15 @@ export class ValtherionHallScene extends Phaser.Scene {
 
     const isPortrait = safeH > safeW;
     if (isPortrait) {
-      // Fill mobile portrait screen cleanly so floor sits comfortably above bottom touch buttons with zero dark void
+      // Fill mobile portrait screen cleanly so floor sits comfortably above bottom touch controls
       const minHeightFillZoom = safeH / 565;
       const widthComfortZoom = safeW / 355;
-      const computedZoom = Phaser.Math.Clamp(
+      const logicalZoom = Phaser.Math.Clamp(
         Math.max(minHeightFillZoom, widthComfortZoom),
         0.92,
         1.42
       );
-      this.cameras.main.setZoom(computedZoom);
+      this.cameras.main.setZoom(logicalZoom * dpr);
       this.baseFollowOffsetY = 8;
       this.cameras.main.setFollowOffset(0, this.baseFollowOffsetY);
     } else {
@@ -396,8 +405,8 @@ export class ValtherionHallScene extends Phaser.Scene {
       const zoomX = safeW / targetVisibleWorldWidth;
       const zoomY = safeH / targetVisibleWorldHeight;
       const proportionalZoom = Math.min(zoomX, zoomY * 1.04);
-      const computedZoom = Phaser.Math.Clamp(proportionalZoom, 0.72, 1.42);
-      this.cameras.main.setZoom(computedZoom);
+      const logicalZoom = Phaser.Math.Clamp(proportionalZoom, 0.72, 1.42);
+      this.cameras.main.setZoom(logicalZoom * dpr);
       this.baseFollowOffsetY = -18;
       this.cameras.main.setFollowOffset(0, this.baseFollowOffsetY);
     }

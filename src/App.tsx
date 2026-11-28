@@ -142,7 +142,7 @@ export default function App() {
 
   // Load initial IndexedDB saves, Supabase session, and start continuous Vampiric Dark Music
   useEffect(() => {
-    GothicAudioEngine.startGothicTheme();
+    GothicAudioEngine.setMusicTheme('menu');
     refreshSlots();
 
     AuthService.getCurrentUser().then((user) => {
@@ -165,6 +165,13 @@ export default function App() {
       document.removeEventListener('gesturechange', preventGestureZoom);
     };
   }, [refreshSlots]);
+
+  // Automatically restore Menu musical identity whenever leaving gameplay
+  useEffect(() => {
+    if (screen !== 'PLAYING') {
+      GothicAudioEngine.setMusicTheme('menu');
+    }
+  }, [screen]);
 
   const mostRecentSave = useMemo(() => {
     const valid = Object.values(slots).filter((s): s is CampaignSaveData => s !== null);
@@ -549,11 +556,16 @@ export default function App() {
       undefined,
       charId
     );
-    const saved = await IndexedDBSaveStore.saveSlot(newSave, {
-      incrementRevision: false,
-      forceOverwrite: true,
-    });
-    await refreshSlots();
+    let saved = newSave;
+    try {
+      saved = await IndexedDBSaveStore.saveSlot(newSave, {
+        incrementRevision: false,
+        forceOverwrite: true,
+      });
+      await refreshSlots();
+    } catch {
+      // Fallback to in-memory save if storage is restricted
+    }
     handleLaunchCampaign(saved, true);
   };
 
@@ -699,6 +711,10 @@ export default function App() {
                 setSelectedCharacterId(chosenHeroId);
               }
               transitionToScreen('MAIN_MENU');
+            }}
+            onAuthUserChanged={(user) => {
+              setCurrentUser(user);
+              refreshSlots();
             }}
             isMuted={isMuted}
             onToggleMute={handleToggleMute}

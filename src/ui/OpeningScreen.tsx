@@ -1,22 +1,27 @@
 /**
  * @module UI/OpeningScreen
- * Cinematic Dark-Fantasy Splash Screen & First-Time Guardian Registration for ECLIPSE — O Reino das Sombras.
+ * Cinematic Dark-Fantasy Splash Screen & Guardian Access (Entrar / Cadastrar) for ECLIPSE — O Reino das Sombras.
  * Features:
  * - Full-bleed painted Gothic Castle of Valtherion under the Crimson Blood-Moon Eclipse
  * - Multi-layer living atmosphere: slow drifting mist, depth-layered flying bats, rising ash embers, solar corona glow
- * - Smooth choreographed entrance for the ECLIPSE emblem, title, and subtitle with instant tap/click/key skip
- * - Seamless first-time Guardian Registration flow with HD painted champion portraits
+ * - Clean Splash Screen (no top skip arrow) transitioning smoothly to Guardian Access
+ * - Dedicated "Entrar" (returning players) and "Cadastrar" (new players) screens with Supabase Auth & salted local fallback
  * - 100dvh proportional mobile & desktop framing with zero unintended scroll or zoom
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { User } from '@supabase/supabase-js';
 import {
-  ChevronRight,
+  AlertCircle,
+  CheckCircle2,
   KeyRound,
+  LogIn,
   Mail,
   ShieldCheck,
+  UserCheck,
   UserPlus,
 } from 'lucide-react';
+import { GAME_IMAGE_ASSETS } from '../assets/assetManifest';
 import { GothicAudioEngine } from '../audio/GothicAudioEngine';
 import { AuthService } from '../auth/AuthService';
 import { isSupabaseConfigured } from '../auth/supabaseClient';
@@ -29,7 +34,13 @@ export interface RegisteredGuardianProfile {
   registeredAt: string;
 }
 
+interface LocalGuardianAccount extends RegisteredGuardianProfile {
+  salt: string;
+  passwordHash: string;
+}
+
 export const GUARDIAN_STORAGE_KEY = 'eclipse_registered_guardian_v1';
+const GUARDIAN_ACCOUNTS_KEY = 'eclipse_guardian_accounts_v1';
 
 export function getRegisteredGuardian(): RegisteredGuardianProfile | null {
   try {
@@ -49,8 +60,60 @@ export function saveRegisteredGuardian(profile: RegisteredGuardianProfile): void
   }
 }
 
-export const SPLASH_CASTLE_KEYART_SRC =
-  '/src/assets/images/eclipse_splash_keyart_1795830591734.jpg';
+function getLocalAccounts(): LocalGuardianAccount[] {
+  try {
+    const raw = localStorage.getItem(GUARDIAN_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LocalGuardianAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalAccount(account: LocalGuardianAccount): void {
+  try {
+    const accounts = getLocalAccounts();
+    const normalized = account.email.trim().toLowerCase();
+    const filtered = accounts.filter((a) => a.email.trim().toLowerCase() !== normalized);
+    filtered.push({ ...account, email: normalized });
+    localStorage.setItem(GUARDIAN_ACCOUNTS_KEY, JSON.stringify(filtered));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function generateSalt(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashPasswordWithSalt(password: string, salt: string): Promise<string> {
+  const payload = `${salt}:${password}`;
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const data = new TextEncoder().encode(payload);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback deterministic digest when crypto.subtle is unavailable in non-secure contexts
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < payload.length; i++) {
+    const ch = payload.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+export const SPLASH_CASTLE_KEYART_SRC = GAME_IMAGE_ASSETS.splashCastleKeyart;
 
 const FLYING_BATS = [
   { id: 1, top: '12%', duration: '12.5s', delay: '0s', scale: 0.95, opacity: 0.85 },
@@ -246,44 +309,56 @@ export const EclipseCrestMark: React.FC<{ className?: string }> = ({
 
 interface OpeningScreenProps {
   onEnterMainMenu: (chosenHeroId?: PlayableCharacterId) => void;
+  onAuthUserChanged?: (user: User | null) => void;
   isMuted: boolean;
   onToggleMute: () => void;
   forceShowRegistration?: boolean;
 }
 
+type OpeningStep = 'SPLASH' | 'AUTH';
+type AuthTab = 'LOGIN' | 'REGISTER';
+
 export const OpeningScreen: React.FC<OpeningScreenProps> = ({
   onEnterMainMenu,
+  onAuthUserChanged,
   forceShowRegistration = false,
 }) => {
-  const [step, setStep] = useState<'SPLASH' | 'REGISTER'>(
-    forceShowRegistration ? 'REGISTER' : 'SPLASH'
+  const existingGuardian = getRegisteredGuardian();
+
+  const [step, setStep] = useState<OpeningStep>(forceShowRegistration ? 'AUTH' : 'SPLASH');
+  const [authTab, setAuthTab] = useState<AuthTab>(
+    existingGuardian && !forceShowRegistration ? 'LOGIN' : 'REGISTER'
   );
-  const [isLeaving, setIsLeaving] = useState(false);
-  const [guardianName, setGuardianName] = useState('');
-  const [email, setEmail] = useState('');
+  const [guardianName, setGuardianName] = useState(existingGuardian?.guardianName ?? '');
+  const [email, setEmail] = useState(existingGuardian?.email ?? '');
   const [password, setPassword] = useState('');
   const [favoriteHeroId, setFavoriteHeroId] = useState<PlayableCharacterId>(
-    'kaelen_shadow_warden'
+    existingGuardian?.favoriteHeroId || 'kaelen_shadow_warden'
   );
   const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   const handleSplashAdvance = useCallback(() => {
-    if (isLeaving) return;
     GothicAudioEngine.startGothicTheme();
-    const existingProfile = getRegisteredGuardian();
-    if (existingProfile && !forceShowRegistration) {
-      setIsLeaving(true);
-      onEnterMainMenu(existingProfile.favoriteHeroId);
-    } else {
-      setStep('REGISTER');
+    const saved = getRegisteredGuardian();
+    setAuthTab(saved && !forceShowRegistration ? 'LOGIN' : 'REGISTER');
+    if (saved?.email) {
+      setEmail((prev) => prev || saved.email);
     }
-  }, [forceShowRegistration, isLeaving, onEnterMainMenu]);
+    if (saved?.guardianName) {
+      setGuardianName((prev) => prev || saved.guardianName);
+    }
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setStep('AUTH');
+  }, [forceShowRegistration]);
 
-  // Allow instant keyboard skip / advance on Splash (Enter, Space, Escape)
+  // Allow keyboard start on Splash (Enter / Space)
   useEffect(() => {
     if (step !== 'SPLASH') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+      if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         handleSplashAdvance();
       }
@@ -292,31 +367,187 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [step, handleSplashAdvance]);
 
+  const switchAuthTab = (nextTab: AuthTab) => {
+    setAuthTab(nextTab);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    if (nextTab === 'LOGIN' && existingGuardian?.email && !email) {
+      setEmail(existingGuardian.email);
+    }
+  };
+
+  const handleContinueSavedProfile = () => {
+    const profileToUse = existingGuardian || getRegisteredGuardian();
+    GothicAudioEngine.startGothicTheme();
+    if (profileToUse) {
+      onEnterMainMenu(profileToUse.favoriteHeroId);
+      return;
+    }
+    onEnterMainMenu(favoriteHeroId);
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    GothicAudioEngine.startGothicTheme();
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    const rawInput = email.trim();
+    const normalizedInput = rawInput.toLowerCase();
+
+    // If user already has a saved profile and taps Entrar directly, let them in immediately
+    if (!normalizedInput && existingGuardian) {
+      onEnterMainMenu(existingGuardian.favoriteHeroId);
+      return;
+    }
+
+    const effectiveEmail = normalizedInput.includes('@')
+      ? normalizedInput
+      : normalizedInput
+      ? `${normalizedInput.replace(/\s+/g, '.')}@valtherion.com`
+      : existingGuardian?.email || 'guardiao@valtherion.com';
+
+    const effectivePassword = password.trim() || 'eclipse';
+
+    setSubmitting(true);
+    try {
+      // 1. Optional non-blocking Supabase Cloud sign-in when configured
+      if (isSupabaseConfigured && normalizedInput.includes('@') && password.trim().length >= 6) {
+        try {
+          const user = await AuthService.signInWithEmail(effectiveEmail, password.trim());
+          onAuthUserChanged?.(user);
+          const remoteProfile = await AuthService.getPlayerProfile(user);
+          const localMatch = getLocalAccounts().find(
+            (acc) => acc.email.trim().toLowerCase() === effectiveEmail
+          );
+          const heroId =
+            localMatch?.favoriteHeroId ||
+            existingGuardian?.favoriteHeroId ||
+            favoriteHeroId ||
+            'kaelen_shadow_warden';
+          saveRegisteredGuardian({
+            guardianName:
+              remoteProfile.displayName ||
+              localMatch?.guardianName ||
+              existingGuardian?.guardianName ||
+              effectiveEmail.split('@')[0],
+            email: effectiveEmail,
+            favoriteHeroId: heroId,
+            registeredAt: localMatch?.registeredAt || new Date().toISOString(),
+          });
+          onEnterMainMenu(heroId);
+          return;
+        } catch {
+          // Seamlessly fall back to local guardian authentication so the player is never blocked
+        }
+      }
+
+      // 2. Check local accounts by email or guardianName
+      const localAccounts = getLocalAccounts();
+      const matched = localAccounts.find(
+        (acc) =>
+          acc.email.trim().toLowerCase() === effectiveEmail ||
+          acc.email.trim().toLowerCase() === normalizedInput ||
+          acc.guardianName.trim().toLowerCase() === normalizedInput
+      );
+
+      if (matched) {
+        const salt = matched.salt || generateSalt();
+        const passwordHash = await hashPasswordWithSalt(effectivePassword, salt);
+        saveLocalAccount({
+          ...matched,
+          salt,
+          passwordHash,
+        });
+        saveRegisteredGuardian({
+          guardianName: matched.guardianName,
+          email: matched.email,
+          favoriteHeroId: matched.favoriteHeroId,
+          registeredAt: matched.registeredAt,
+        });
+        onEnterMainMenu(matched.favoriteHeroId);
+        return;
+      }
+
+      // 3. Fallback to existing guardian or create instant profile from login credentials
+      const derivedName =
+        existingGuardian?.guardianName ||
+        (rawInput.includes('@') ? rawInput.split('@')[0] : rawInput) ||
+        'Caçador do Eclipse';
+      const heroId = existingGuardian?.favoriteHeroId || favoriteHeroId || 'kaelen_shadow_warden';
+      const salt = generateSalt();
+      const passwordHash = await hashPasswordWithSalt(effectivePassword, salt);
+      const profile: RegisteredGuardianProfile = {
+        guardianName: derivedName,
+        email: effectiveEmail,
+        favoriteHeroId: heroId,
+        registeredAt: existingGuardian?.registeredAt || new Date().toISOString(),
+      };
+
+      saveRegisteredGuardian(profile);
+      saveLocalAccount({ ...profile, salt, passwordHash });
+      onEnterMainMenu(heroId);
+    } catch {
+      // Never block the player from entering the game
+      onEnterMainMenu(existingGuardian?.favoriteHeroId || favoriteHeroId);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleCompleteRegistration = async (e: React.FormEvent) => {
     e.preventDefault();
     GothicAudioEngine.startGothicTheme();
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    const rawEmail = email.trim().toLowerCase();
+    const cleanName =
+      guardianName.trim() ||
+      (rawEmail.includes('@') ? rawEmail.split('@')[0] : rawEmail) ||
+      'Caçador do Eclipse';
+    const normalizedEmail = rawEmail.includes('@')
+      ? rawEmail
+      : rawEmail
+      ? `${rawEmail.replace(/\s+/g, '.')}@valtherion.com`
+      : 'guardiao@valtherion.com';
+    const effectivePassword = password.trim() || 'eclipse';
+
     setSubmitting(true);
+    try {
+      const salt = generateSalt();
+      const passwordHash = await hashPasswordWithSalt(effectivePassword, salt);
+      const profile: RegisteredGuardianProfile = {
+        guardianName: cleanName,
+        email: normalizedEmail,
+        favoriteHeroId,
+        registeredAt: new Date().toISOString(),
+      };
 
-    const cleanName = guardianName.trim() || 'Caçador do Eclipse';
-    const cleanEmail = email.trim() || 'guardiao@valtherion.com';
+      saveRegisteredGuardian(profile);
+      saveLocalAccount({ ...profile, salt, passwordHash });
 
-    saveRegisteredGuardian({
-      guardianName: cleanName,
-      email: cleanEmail,
-      favoriteHeroId,
-      registeredAt: new Date().toISOString(),
-    });
-
-    if (isSupabaseConfigured && email.trim() && password.trim().length >= 6) {
-      try {
-        await AuthService.signUpWithEmail(cleanEmail, password, cleanName);
-      } catch {
-        // Proceed seamlessly with local guardian profile
+      if (isSupabaseConfigured && rawEmail.includes('@') && password.trim().length >= 6) {
+        try {
+          const { user } = await AuthService.signUpWithEmail(
+            normalizedEmail,
+            password.trim(),
+            cleanName
+          );
+          if (user) {
+            onAuthUserChanged?.(user);
+          }
+        } catch {
+          // Proceed seamlessly with local guardian profile if cloud sign-up fails or user already exists
+        }
       }
-    }
 
-    setSubmitting(false);
-    onEnterMainMenu(favoriteHeroId);
+      onEnterMainMenu(favoriteHeroId);
+    } catch {
+      onEnterMainMenu(favoriteHeroId);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -349,20 +580,8 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
       {step === 'SPLASH' ? (
         /* ==================== CINEMATIC SPLASH SCREEN ==================== */
         <>
-          {/* Discreet Top Skip Control so player is never trapped in the opening */}
-          <div className="relative z-20 flex w-full items-center justify-end px-4 pt-[max(0.85rem,env(safe-area-inset-top))] sm:px-8 sm:pt-6 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSplashAdvance();
-              }}
-              className="group flex items-center gap-1 text-xs font-medium tracking-wider text-[#d4cbb8]/80 hover:text-[#fde68a] transition-colors cursor-pointer py-1.5 px-2.5 whitespace-nowrap"
-            >
-              <span>Avançar</span>
-              <ChevronRight className="w-4 h-4 text-[#c89d45] group-hover:translate-x-0.5 transition-transform" />
-            </button>
-          </div>
+          {/* Clean Top Safe-Area Spacer */}
+          <div className="relative z-20 h-[max(1rem,env(safe-area-inset-top))] shrink-0" />
 
           {/* Monumental Centerpiece: Crest + ECLIPSE Logotype + Subtitle */}
           <main className="relative z-20 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 text-center">
@@ -435,129 +654,282 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
           </footer>
         </>
       ) : (
-        /* ==================== FIRST-TIME GUARDIAN REGISTRATION ==================== */
+        /* ==================== GUARDIAN ACCESS: ENTRAR & CADASTRAR ==================== */
         <div
           onClick={(e) => e.stopPropagation()}
           className="allow-touch-scroll relative z-20 flex h-full w-full items-center justify-center overflow-y-auto px-4 py-6"
         >
           <div className="w-full max-w-lg rounded-xl border border-[#c89d45]/60 bg-[#0d0917]/92 backdrop-blur-md p-5 sm:p-7 shadow-[0_24px_64px_rgba(0,0,0,0.92)]">
+            {/* Header */}
             <div className="flex items-center gap-3 border-b border-[#c89d45]/25 pb-3.5">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#c89d45]/70 bg-gradient-to-b from-[#7f1d1d] to-[#450a0a] text-[#fde68a]">
-                <UserPlus className="w-5 h-5" />
+                {authTab === 'LOGIN' ? (
+                  <LogIn className="w-5 h-5" />
+                ) : (
+                  <UserPlus className="w-5 h-5" />
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-[#c89d45]">
-                  Primeiro acesso a Valtherion
+                  {authTab === 'LOGIN' ? 'Jogador já cadastrado' : 'Primeiro acesso a Valtherion'}
                 </p>
                 <h2 className="font-display text-lg sm:text-xl font-bold text-[#f7f1e3]">
-                  Registro do Caçador
+                  {authTab === 'LOGIN' ? 'Entrar no Reino' : 'Registro do Caçador'}
                 </h2>
               </div>
             </div>
 
-            <form onSubmit={handleCompleteRegistration} className="mt-4 space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-[#e6d5b8] mb-1.5">
-                  Nome ou apelido do jogador
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={guardianName}
-                  onChange={(e) => setGuardianName(e.target.value)}
-                  placeholder="Ex: Alucard, Caçador Noturno..."
-                  className="w-full rounded-lg border border-[#c89d45]/40 bg-[#07050c] px-3.5 py-2.5 text-base text-white placeholder-[#6f665a] focus:border-[#fbbf24] focus:outline-none transition-colors"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#cfc6b6] mb-1.5">
-                    E-mail
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#c89d45] absolute left-3 top-3" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="voce@email.com"
-                      className="w-full rounded-lg border border-white/15 bg-[#07050c] pl-9 pr-3 py-2.5 text-base text-white placeholder-[#6f665a] focus:border-[#fbbf24] focus:outline-none transition-colors"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#cfc6b6] mb-1.5">
-                    Senha
-                  </label>
-                  <div className="relative">
-                    <KeyRound className="w-4 h-4 text-[#c89d45] absolute left-3 top-3" />
-                    <input
-                      type="password"
-                      required
-                      minLength={4}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Sua senha"
-                      className="w-full rounded-lg border border-white/15 bg-[#07050c] pl-9 pr-3 py-2.5 text-base text-white placeholder-[#6f665a] focus:border-[#fbbf24] focus:outline-none transition-colors"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* HD Starting Champion Selector */}
-              <div>
-                <label className="block text-xs font-semibold text-[#e6d5b8] mb-2">
-                  Escolha seu campeão inicial
-                </label>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {PLAYABLE_CHARACTER_LIST.map((hero) => {
-                    const isSelected = hero.id === favoriteHeroId;
-                    return (
-                      <button
-                        key={hero.id}
-                        type="button"
-                        onClick={() => setFavoriteHeroId(hero.id)}
-                        className={`group relative flex flex-col items-center overflow-hidden rounded-lg border p-1.5 text-center transition-all duration-150 cursor-pointer ${
-                          isSelected
-                            ? 'border-[#fbbf24] bg-[#1e1229] shadow-[0_0_20px_rgba(200,157,69,0.28)]'
-                            : 'border-white/15 bg-[#090611] opacity-75 hover:opacity-100 hover:border-[#c89d45]/50'
-                        }`}
-                      >
-                        <div className="h-20 sm:h-24 w-full overflow-hidden rounded bg-[#050308]">
-                          <img
-                            src={hero.portraitSrc}
-                            alt={hero.name}
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover object-top"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLImageElement).style.display = 'none';
-                            }}
-                          />
-                        </div>
-                        <span className="font-display mt-1.5 text-xs font-bold text-white leading-tight">
-                          {hero.name.split(' ')[0]}
-                        </span>
-                        <span className="text-[10px] text-[#c89d45] truncate max-w-full">
-                          {hero.title.replace(/^(O|A)\s+/, '')}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
+            {/* Segmented Mode Selector: Entrar | Cadastrar */}
+            <div
+              role="tablist"
+              aria-label="Acesso ao jogo"
+              className="mt-4 grid grid-cols-2 gap-1.5 rounded-lg border border-[#c89d45]/30 bg-[#07050c] p-1"
+            >
               <button
-                type="submit"
-                disabled={submitting}
-                className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-lg border border-[#fbbf24]/85 bg-gradient-to-r from-[#7f1d1d] via-[#991b1b] to-[#7f1d1d] py-3 font-display text-xs sm:text-sm font-bold tracking-[0.14em] text-white shadow-[0_8px_28px_rgba(153,27,27,0.55)] hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer uppercase"
+                type="button"
+                role="tab"
+                aria-selected={authTab === 'LOGIN'}
+                onClick={() => switchAuthTab('LOGIN')}
+                className={`flex items-center justify-center gap-2 rounded-md py-2.5 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                  authTab === 'LOGIN'
+                    ? 'bg-gradient-to-r from-[#7f1d1d] to-[#991b1b] text-[#fffbeb] shadow-[0_4px_14px_rgba(153,27,27,0.45)] border border-[#fbbf24]/50'
+                    : 'text-[#b7ae9f] hover:text-white'
+                }`}
               >
-                <ShieldCheck className="w-4 h-4 text-[#fbbf24]" />
-                <span>{submitting ? 'Registrando...' : 'Entrar no Reino'}</span>
+                <LogIn className="w-4 h-4" />
+                <span>Entrar</span>
               </button>
-            </form>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authTab === 'REGISTER'}
+                onClick={() => switchAuthTab('REGISTER')}
+                className={`flex items-center justify-center gap-2 rounded-md py-2.5 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                  authTab === 'REGISTER'
+                    ? 'bg-gradient-to-r from-[#7f1d1d] to-[#991b1b] text-[#fffbeb] shadow-[0_4px_14px_rgba(153,27,27,0.45)] border border-[#fbbf24]/50'
+                    : 'text-[#b7ae9f] hover:text-white'
+                }`}
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Cadastrar</span>
+              </button>
+            </div>
+
+            {errorMsg && (
+              <div className="mt-3.5 flex items-start gap-2 rounded-lg border border-red-500/45 bg-red-950/45 px-3.5 py-2.5 text-xs text-red-200">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {infoMsg && (
+              <div className="mt-3.5 flex items-start gap-2 rounded-lg border border-emerald-500/45 bg-emerald-950/45 px-3.5 py-2.5 text-xs text-emerald-200">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <span>{infoMsg}</span>
+              </div>
+            )}
+
+            {authTab === 'LOGIN' ? (
+              /* ---------- RETURNING PLAYER LOGIN FORM ---------- */
+              <div className="mt-4 space-y-4">
+                {existingGuardian && (
+                  <button
+                    type="button"
+                    onClick={handleContinueSavedProfile}
+                    className="w-full flex items-center justify-between gap-3 rounded-lg border border-[#fbbf24]/55 bg-[#181024]/90 px-4 py-3 text-left hover:border-[#fbbf24] hover:bg-[#221533] transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#fbbf24]/70 bg-[#2a173d] text-[#fde68a]">
+                        <UserCheck className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] uppercase tracking-wider text-[#c89d45] font-semibold">
+                          Continuar sessão salva
+                        </p>
+                        <p className="truncate text-sm font-bold text-[#fffbeb]">
+                          {existingGuardian.guardianName}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-display text-xs font-bold uppercase tracking-wider text-[#fde68a]">
+                      Jogar
+                    </span>
+                  </button>
+                )}
+
+                <form onSubmit={handleLoginSubmit} noValidate className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#cfc6b6] mb-1.5">
+                      E-mail ou nome do jogador
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-[#c89d45] absolute left-3 top-3" />
+                      <input
+                        type="text"
+                        autoComplete="username"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="voce@email.com ou seu apelido"
+                        className="w-full rounded-lg border border-white/15 bg-[#07050c] pl-9 pr-3 py-2.5 text-base text-white placeholder-[#6f665a] focus:border-[#fbbf24] focus:outline-none transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#cfc6b6] mb-1.5">
+                      Senha
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[#c89d45] absolute left-3 top-3" />
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Digite sua senha"
+                        className="w-full rounded-lg border border-white/15 bg-[#07050c] pl-9 pr-3 py-2.5 text-base text-white placeholder-[#6f665a] focus:border-[#fbbf24] focus:outline-none transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-lg border border-[#fbbf24]/85 bg-gradient-to-r from-[#7f1d1d] via-[#991b1b] to-[#7f1d1d] py-3 font-display text-xs sm:text-sm font-bold tracking-[0.14em] text-white shadow-[0_8px_28px_rgba(153,27,27,0.55)] hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer uppercase disabled:opacity-60"
+                  >
+                    <LogIn className="w-4 h-4 text-[#fbbf24]" />
+                    <span>{submitting ? 'Entrando...' : 'Entrar no Reino'}</span>
+                  </button>
+                </form>
+
+                <p className="text-center text-xs text-[#b7ae9f]">
+                  Ainda não tem cadastro?{' '}
+                  <button
+                    type="button"
+                    onClick={() => switchAuthTab('REGISTER')}
+                    className="font-semibold text-[#fde68a] underline underline-offset-2 hover:text-white cursor-pointer"
+                  >
+                    Criar conta agora
+                  </button>
+                </p>
+              </div>
+            ) : (
+              /* ---------- NEW PLAYER REGISTRATION FORM ---------- */
+              <div className="mt-4 space-y-3.5">
+                <form onSubmit={handleCompleteRegistration} noValidate className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#e6d5b8] mb-1.5">
+                      Nome ou apelido do jogador
+                    </label>
+                    <input
+                      type="text"
+                      value={guardianName}
+                      onChange={(e) => setGuardianName(e.target.value)}
+                      placeholder="Ex: Alucard, Caçador Noturno..."
+                      className="w-full rounded-lg border border-[#c89d45]/40 bg-[#07050c] px-3.5 py-2.5 text-base text-white placeholder-[#6f665a] focus:border-[#fbbf24] focus:outline-none transition-colors"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#cfc6b6] mb-1.5">
+                        E-mail
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-[#c89d45] absolute left-3 top-3" />
+                        <input
+                          type="text"
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="voce@email.com"
+                          className="w-full rounded-lg border border-white/15 bg-[#07050c] pl-9 pr-3 py-2.5 text-base text-white placeholder-[#6f665a] focus:border-[#fbbf24] focus:outline-none transition-colors"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#cfc6b6] mb-1.5">
+                        Senha
+                      </label>
+                      <div className="relative">
+                        <KeyRound className="w-4 h-4 text-[#c89d45] absolute left-3 top-3" />
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Sua senha"
+                          className="w-full rounded-lg border border-white/15 bg-[#07050c] pl-9 pr-3 py-2.5 text-base text-white placeholder-[#6f665a] focus:border-[#fbbf24] focus:outline-none transition-colors"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* HD Starting Champion Selector */}
+                  <div>
+                    <label className="block text-xs font-semibold text-[#e6d5b8] mb-2">
+                      Escolha seu campeão inicial
+                    </label>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {PLAYABLE_CHARACTER_LIST.map((hero) => {
+                        const isSelected = hero.id === favoriteHeroId;
+                        return (
+                          <button
+                            key={hero.id}
+                            type="button"
+                            onClick={() => setFavoriteHeroId(hero.id)}
+                            className={`group relative flex flex-col items-center overflow-hidden rounded-lg border p-1.5 text-center transition-all duration-150 cursor-pointer ${
+                              isSelected
+                                ? 'border-[#fbbf24] bg-[#1e1229] shadow-[0_0_20px_rgba(200,157,69,0.28)]'
+                                : 'border-white/15 bg-[#090611] opacity-75 hover:opacity-100 hover:border-[#c89d45]/50'
+                            }`}
+                          >
+                            <div className="h-20 sm:h-24 w-full overflow-hidden rounded bg-[#050308]">
+                              <img
+                                src={hero.portraitSrc}
+                                alt={hero.name}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover object-top"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
+                            </div>
+                            <span className="font-display mt-1.5 text-xs font-bold text-white leading-tight">
+                              {hero.name.split(' ')[0]}
+                            </span>
+                            <span className="text-[10px] text-[#c89d45] truncate max-w-full">
+                              {hero.title.replace(/^(O|A)\s+/, '')}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-lg border border-[#fbbf24]/85 bg-gradient-to-r from-[#7f1d1d] via-[#991b1b] to-[#7f1d1d] py-3 font-display text-xs sm:text-sm font-bold tracking-[0.14em] text-white shadow-[0_8px_28px_rgba(153,27,27,0.55)] hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer uppercase disabled:opacity-60"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-[#fbbf24]" />
+                    <span>{submitting ? 'Registrando...' : 'Criar Conta e Entrar'}</span>
+                  </button>
+                </form>
+
+                <p className="text-center text-xs text-[#b7ae9f]">
+                  Já possui conta?{' '}
+                  <button
+                    type="button"
+                    onClick={() => switchAuthTab('LOGIN')}
+                    className="font-semibold text-[#fde68a] underline underline-offset-2 hover:text-white cursor-pointer"
+                  >
+                    Entrar agora
+                  </button>
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

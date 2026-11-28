@@ -262,8 +262,8 @@ export class ValtherionRoomBuilder {
     const { width, height, biome } = room;
     const palette = BIOME_PALETTES[biome];
 
-    // 1. Deep Atmospheric Gradient Base (ScrollFactor 0.12)
-    const skyBg = scene.add.graphics().setDepth(0).setScrollFactor(0.12);
+    // 1. Deep Atmospheric Gradient Base (Locked vertically so HiDPI 2x zoom never clips)
+    const skyBg = scene.add.graphics().setDepth(0).setScrollFactor(0, 1);
     skyBg.fillGradientStyle(
       palette.skyTop,
       palette.skyTop,
@@ -271,56 +271,59 @@ export class ValtherionRoomBuilder {
       palette.skyBottomRight,
       1
     );
-    skyBg.fillRect(0, 0, width, height);
+    skyBg.fillRect(-1600, -240, width + 3200, height + 520);
 
-    // 1a. Distant Parallax Gothic Silhouette Layer (Spires, Crags & Ruins at ScrollFactor 0.18)
-    const distantSkyline = scene.add.graphics().setDepth(0.6).setScrollFactor(0.18);
+    // 1a. Distant Parallax Gothic Silhouette Layer (Horizontal Parallax Only: scrollFactorY = 1)
+    const distantSkyline = scene.add.graphics().setDepth(0.6).setScrollFactor(0.18, 1);
     distantSkyline.fillStyle(0x06050c, 0.72);
-    for (let sx = -40; sx < width * 0.65; sx += 150) {
-      const spireH = 95 + ((sx * 37) % 85);
-      distantSkyline.fillTriangle(sx, 430, sx + 48, 430 - spireH, sx + 96, 430);
-      distantSkyline.fillRect(sx + 26, 430 - spireH * 0.68, 44, spireH * 0.68);
+    for (let sx = -1050; sx < width + 900; sx += 150) {
+      const spireH = 95 + (Math.abs(sx * 37) % 85);
+      distantSkyline.fillTriangle(sx, 444, sx + 48, 444 - spireH, sx + 96, 444);
+      distantSkyline.fillRect(sx + 26, 444 - spireH * 0.68, 44, spireH * 0.68);
       // Narrow gothic spire finial
       distantSkyline.fillTriangle(
         sx + 44,
-        430 - spireH + 10,
+        444 - spireH + 10,
         sx + 48,
-        430 - spireH - 28,
+        444 - spireH - 28,
         sx + 52,
-        430 - spireH + 10
+        444 - spireH + 10
       );
     }
 
-    // 1b. High-Resolution Custom-Painted Gothic Region Backdrop (Parallax ScrollFactor 0.28)
+    // 1b. High-Resolution Custom-Painted Gothic Region Backdrop (Seamless Mirrored Panorama, scrollFactorY = 1)
     const bgTextureKey = scene.textures.exists(palette.backdropKey)
       ? palette.backdropKey
       : 'bg_region_dark_castle';
     if (scene.textures.exists(bgTextureKey)) {
-      const panelW = 920;
-      const panelH = 490;
-      for (let bx = panelW * 0.5; bx < width + panelW; bx += panelW) {
+      const panelW = 940;
+      const panelH = 540;
+      let panelIdx = -2;
+      for (let bx = -panelW * 1.5; bx < width + panelW * 1.5; bx += panelW) {
         scene.add
-          .image(bx, 224, bgTextureKey)
-          .setDisplaySize(panelW + 4, panelH)
+          .image(bx, 220, bgTextureKey)
+          .setDisplaySize(panelW + 6, panelH)
+          .setFlipX(Math.abs(panelIdx) % 2 === 1)
           .setDepth(1)
-          .setScrollFactor(0.28)
-          .setAlpha(0.86);
+          .setScrollFactor(0.28, 1)
+          .setAlpha(0.92);
+        panelIdx++;
       }
     }
 
-    // 1c. Mid-Ground Atmospheric Colonnade / Archway Depth Plane (Parallax ScrollFactor 0.48)
-    const midParallax = scene.add.graphics().setDepth(1.8).setScrollFactor(0.48);
-    midParallax.fillStyle(0x07060d, 0.36);
+    // 1c. Mid-Ground Atmospheric Colonnade / Archway Depth Plane (Horizontal Parallax Only)
+    const midParallax = scene.add.graphics().setDepth(1.8).setScrollFactor(0.48, 1);
+    midParallax.fillStyle(0x07060d, 0.32);
     midParallax.lineStyle(1.5, palette.trimColor, 0.14);
-    for (let mx = 80; mx < width * 0.78; mx += 260) {
-      midParallax.fillRect(mx - 14, 54, 28, 382);
-      midParallax.strokeRoundedRect(mx + 14, 92, 232, 344, { tl: 96, tr: 96, bl: 0, br: 0 });
+    for (let mx = -780; mx < width + 780; mx += 260) {
+      midParallax.fillRect(mx - 14, 44, 28, 392);
+      midParallax.strokeRoundedRect(mx + 14, 86, 232, 350, { tl: 96, tr: 96, bl: 0, br: 0 });
     }
 
     // Subtle dark-fantasy atmospheric vignette strip near the floor for foreground readability
-    const depthVeil = scene.add.graphics().setDepth(2).setScrollFactor(0.2);
-    depthVeil.fillGradientStyle(0x05040a, 0x05040a, 0x05040a, 0x05040a, 0.06, 0.06, 0.48, 0.48);
-    depthVeil.fillRect(0, 260, width, 200);
+    const depthVeil = scene.add.graphics().setDepth(2).setScrollFactor(0, 1);
+    depthVeil.fillGradientStyle(0x05040a, 0x05040a, 0x05040a, 0x05040a, 0.0, 0.0, 0.42, 0.42);
+    depthVeil.fillRect(-1600, 290, width + 3200, 160);
 
     const platforms = scene.physics.add.staticGroup();
     const movingPlatformsGroup = scene.physics.add.group({
@@ -345,7 +348,7 @@ export class ValtherionRoomBuilder {
       const tile = platforms.create(fx, 448, floorTileKey) as Phaser.Physics.Arcade.Sprite;
       tile.setDepth(18).refreshBody();
 
-      for (let subY = 480; subY <= 608; subY += 32) {
+      for (let subY = 480; subY <= 736; subY += 32) {
         scene.add.image(fx, subY, 'tile_sub_masonry').setDepth(17);
       }
     }
@@ -371,6 +374,15 @@ export class ValtherionRoomBuilder {
       const leftX = ledge.startX - 16;
       const rightX = leftX + totalWidth;
       const topY = ledge.y - 10;
+
+      // Grounded Contact Drop-Shadow beneath Elevated Stone Ledge
+      platformDecor.fillStyle(0x030208, 0.42);
+      platformDecor.fillRoundedRect(leftX + 4, topY + 22, totalWidth - 8, 12, {
+        tl: 2,
+        tr: 2,
+        bl: 8,
+        br: 8,
+      });
 
       // Grounded Arch-Corbel Masonry Underside (carved gothic stone soffit instead of flat box)
       platformDecor.fillStyle(0x08070f, 0.96);
@@ -457,26 +469,6 @@ export class ValtherionRoomBuilder {
           .image(rightX - 10, topY + 26, 'prop_bat_gargoyle_relief')
           .setDepth(19)
           .setScale(0.76);
-      }
-
-      if (idx % 2 === 1 && scene.textures.exists('prop_golden_grapple_ring')) {
-        const ringX = leftX + totalWidth * 0.5;
-        const ringY = Math.max(82, topY - 105);
-        platformDecor.lineStyle(2.2, 0x050408, 0.9);
-        platformDecor.strokeLineShape(new Phaser.Geom.Line(ringX, 0, ringX, ringY - 12));
-
-        const ringSprite = scene.add
-          .image(ringX, ringY, 'prop_golden_grapple_ring')
-          .setDepth(19);
-        scene.tweens.add({
-          targets: ringSprite,
-          scale: 1.12,
-          yoyo: true,
-          repeat: -1,
-          duration: 1100,
-          ease: 'Sine.InOut',
-        });
-        grappleRings.push({ x: ringX, y: ringY });
       }
 
       for (let i = 0; i < ledge.tiles; i++) {
@@ -607,10 +599,10 @@ export class ValtherionRoomBuilder {
       this.spawnOutdoorRainAndLightning(scene, width, height, biome === 'frozen_peaks');
     }
 
-    // Subtle Foreground Silhouette Framing Pillars (ScrollFactor 1.12, upper edges only so gameplay stays crystal clear)
-    const fgFrame = scene.add.graphics().setDepth(30).setScrollFactor(1.12);
+    // Subtle Foreground Silhouette Framing Pillars (Horizontal Parallax Only, pinned to ceiling)
+    const fgFrame = scene.add.graphics().setDepth(30).setScrollFactor(1.12, 1);
     fgFrame.fillStyle(0x040308, 0.52);
-    for (let fgx = 320; fgx < width * 1.1; fgx += 780) {
+    for (let fgx = 320; fgx < width * 1.15; fgx += 780) {
       fgFrame.fillTriangle(fgx - 28, 34, fgx + 28, 34, fgx, 94);
     }
 
@@ -988,10 +980,10 @@ export class ValtherionRoomBuilder {
     if (biome === 'clockwork_tower') {
       // TORRE DO RELÓGIO: Giant Rotating Brass Gears, Vertical Iron Chains & Stained Arches
       const rotatingGears: Phaser.GameObjects.Container[] = [];
-      for (let gx = 280; gx < width - 200; gx += 440) {
-        const gy = gx % 880 === 280 ? 188 : 282;
-        const radius = gx % 880 === 280 ? 96 : 72;
-        const gearContainer = scene.add.container(gx, gy).setDepth(4).setScrollFactor(0.55);
+      for (let gx = -360; gx < width + 440; gx += 440) {
+        const gy = Math.abs(gx) % 880 === 280 ? 188 : 282;
+        const radius = Math.abs(gx) % 880 === 280 ? 96 : 72;
+        const gearContainer = scene.add.container(gx, gy).setDepth(4).setScrollFactor(0.55, 1);
         const gg = scene.add.graphics();
         gg.lineStyle(12, 0x050408, 0.85);
         gg.strokeCircle(0, 0, radius);
@@ -1012,8 +1004,8 @@ export class ValtherionRoomBuilder {
         rotatingGears.push(gearContainer);
       }
 
-      // Smooth continuous clockwork gear rotation
-      scene.events.on(Phaser.Scenes.Events.UPDATE, (_time: number, delta: number) => {
+      // Smooth continuous clockwork gear rotation (cleaned up on room shutdown)
+      this.bindRoomUpdate(scene, (_time: number, delta: number) => {
         rotatingGears.forEach((g, i) => {
           if (!g.active) return;
           g.rotation += (i % 2 === 0 ? 1 : -1) * 0.00035 * delta;
@@ -1028,7 +1020,7 @@ export class ValtherionRoomBuilder {
         chainG.strokeLineShape(new Phaser.Geom.Line(tx - 48, 34, tx - 48, 432));
 
         scene.add.image(tx, 248, 'tile_gothic_column').setDepth(6);
-        this.spawnAnimatedTorch(scene, tx, 265);
+        this.spawnAnimatedTorch(scene, tx, 265, 0xf59e0b);
       }
     } else if (biome === 'abyssal_dungeons' || biome === 'blood_gardens' || biome === 'frozen_peaks') {
       // MASMORRAS ABISSAIS: Iron Prison Bars, Hanging Gibbet Cages & Cold Iron Torches
@@ -1086,7 +1078,7 @@ export class ValtherionRoomBuilder {
         }
 
         scene.add.image(rx - 95, 248, 'tile_gothic_column').setDepth(6);
-        this.spawnAnimatedTorch(scene, rx - 95, 250);
+        this.spawnAnimatedTorch(scene, rx - 95, 250, 0x34d399);
       }
     } else if (biome === 'crow_forest') {
       // FLORESTA AMALDIÇOADA: Twisted Tree Trunks, Wrought-Iron Cemetery Fences & Perched Crows
@@ -1270,38 +1262,94 @@ export class ValtherionRoomBuilder {
     return built;
   }
 
-  private static spawnAnimatedTorch(scene: Phaser.Scene, x: number, y: number): void {
+  /**
+   * Binds a room-scoped UPDATE callback that automatically unregisters when the scene shuts down,
+   * preventing listener accumulation across all 50 stages.
+   */
+  private static bindRoomUpdate(
+    scene: Phaser.Scene,
+    handler: (time: number, delta: number) => void
+  ): void {
+    scene.events.on(Phaser.Scenes.Events.UPDATE, handler);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      scene.events.off(Phaser.Scenes.Events.UPDATE, handler);
+    });
+  }
+
+  private static spawnAnimatedTorch(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    lightColor = 0xf59e0b
+  ): void {
     const torch = scene.add.sprite(x, y, 'tile_torch_frame_0').setDepth(7);
     torch.play('torch-burn');
 
-    // Warm ambient radial light pool illuminating nearby stonework
-    const outerHalo = scene.add
-      .circle(x, y - 6, 54, 0xf59e0b, 0.14)
-      .setStrokeStyle(1, 0xfbbf24, 0.34)
-      .setDepth(8);
-    const innerHalo = scene.add.circle(x, y - 6, 20, 0xfef08a, 0.24).setDepth(8);
-    // Subtle downward light cast onto the stone floor/column beneath the sconce
-    const floorGlow = scene.add.ellipse(x, 429, 76, 12, 0xf59e0b, 0.09).setDepth(18.2);
-
     const flickerDuration = Phaser.Math.Between(360, 580);
-    scene.tweens.add({
-      targets: [outerHalo, innerHalo],
-      scale: Phaser.Math.FloatBetween(1.06, 1.14),
-      alpha: '+=0.05',
-      yoyo: true,
-      repeat: -1,
-      duration: flickerDuration,
-      ease: 'Sine.InOut',
-    });
-    scene.tweens.add({
-      targets: floorGlow,
-      alpha: 0.16,
-      scaleX: 1.08,
-      yoyo: true,
-      repeat: -1,
-      duration: flickerDuration + 90,
-      ease: 'Sine.InOut',
-    });
+
+    if (scene.textures.exists('fx_soft_radial_glow')) {
+      // Soft additive radial torchlight pool illuminating nearby gothic stonework
+      const outerGlow = scene.add
+        .image(x, y - 8, 'fx_soft_radial_glow')
+        .setDisplaySize(164, 164)
+        .setTint(lightColor)
+        .setAlpha(0.32)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(8);
+      const coreGlow = scene.add
+        .image(x, y - 10, 'fx_soft_radial_glow')
+        .setDisplaySize(66, 66)
+        .setTint(0xfef08a)
+        .setAlpha(0.46)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(8.1);
+      // Warm additive floor light bounce beneath each candelabra
+      const floorGlow = scene.add
+        .image(x, 429, 'fx_soft_radial_glow')
+        .setDisplaySize(132, 26)
+        .setTint(lightColor)
+        .setAlpha(0.24)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(18.2);
+
+      scene.tweens.add({
+        targets: [outerGlow, coreGlow],
+        scaleX: '*=1.08',
+        scaleY: '*=1.08',
+        alpha: '+=0.08',
+        yoyo: true,
+        repeat: -1,
+        duration: flickerDuration,
+        ease: 'Sine.InOut',
+      });
+      scene.tweens.add({
+        targets: floorGlow,
+        alpha: 0.34,
+        scaleX: '*=1.09',
+        yoyo: true,
+        repeat: -1,
+        duration: flickerDuration + 95,
+        ease: 'Sine.InOut',
+      });
+    } else {
+      const outerHalo = scene.add
+        .circle(x, y - 6, 54, lightColor, 0.14)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(8);
+      const innerHalo = scene.add
+        .circle(x, y - 6, 20, 0xfef08a, 0.24)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(8);
+      scene.tweens.add({
+        targets: [outerHalo, innerHalo],
+        scale: Phaser.Math.FloatBetween(1.06, 1.14),
+        alpha: '+=0.05',
+        yoyo: true,
+        repeat: -1,
+        duration: flickerDuration,
+        ease: 'Sine.InOut',
+      });
+    }
   }
 
   /**
@@ -1313,16 +1361,16 @@ export class ValtherionRoomBuilder {
     fogColor: number,
     denseGroundFog: boolean
   ): void {
-    // 1. Far misty horizon veil (scrollFactor 0.32, depth 2.6)
-    for (let fx = 160; fx < roomWidth * 0.65; fx += 380) {
+    // 1. Far misty horizon veil (horizontal parallax only: scrollFactorY = 1)
+    for (let fx = -760; fx < roomWidth + 760; fx += 380) {
       const farMist = scene.add
-        .ellipse(fx, 336, 360, 68, fogColor, denseGroundFog ? 0.1 : 0.06)
+        .ellipse(fx, 372, 360, 68, fogColor, denseGroundFog ? 0.09 : 0.05)
         .setDepth(2.6)
-        .setScrollFactor(0.32);
+        .setScrollFactor(0.32, 1);
       scene.tweens.add({
         targets: farMist,
         x: fx + 70,
-        alpha: denseGroundFog ? 0.16 : 0.1,
+        alpha: denseGroundFog ? 0.14 : 0.09,
         yoyo: true,
         repeat: -1,
         duration: Phaser.Math.Between(5200, 7400),
@@ -1330,16 +1378,16 @@ export class ValtherionRoomBuilder {
       });
     }
 
-    // 2. Mid-depth drifting fog ribbon (scrollFactor 0.72, depth 13.5)
-    for (let fx = 120; fx < roomWidth * 0.88; fx += 340) {
+    // 2. Mid-depth drifting fog ribbon (horizontal parallax only: scrollFactorY = 1)
+    for (let fx = -680; fx < roomWidth + 680; fx += 340) {
       const midMist = scene.add
-        .ellipse(fx, 404, 290, 42, fogColor, denseGroundFog ? 0.11 : 0.06)
+        .ellipse(fx, 412, 290, 40, fogColor, denseGroundFog ? 0.1 : 0.05)
         .setDepth(13.5)
-        .setScrollFactor(0.72);
+        .setScrollFactor(0.72, 1);
       scene.tweens.add({
         targets: midMist,
         x: fx - 64,
-        alpha: denseGroundFog ? 0.17 : 0.11,
+        alpha: denseGroundFog ? 0.15 : 0.1,
         yoyo: true,
         repeat: -1,
         duration: Phaser.Math.Between(4000, 5800),
@@ -1374,13 +1422,13 @@ export class ValtherionRoomBuilder {
     }[] = [];
 
     for (let i = 0; i < creatureCount; i++) {
-      const startX = Phaser.Math.Between(80, Math.max(600, Math.round(roomWidth * 0.65)));
-      const baseY = Phaser.Math.Between(88, 215);
+      const startX = Phaser.Math.Between(-360, Math.max(700, Math.round(roomWidth * 0.75)));
+      const baseY = Phaser.Math.Between(96, 230);
       const dir = i % 2 === 0 ? 1 : -1;
       const container = scene.add
         .container(startX, baseY)
         .setDepth(3.4)
-        .setScrollFactor(0.42)
+        .setScrollFactor(0.42, 1)
         .setAlpha(isUnderground ? 0.52 : 0.78);
 
       if (isUnderground) {
@@ -1434,8 +1482,9 @@ export class ValtherionRoomBuilder {
       }
     }
 
-    const wrapMaxX = Math.max(960, roomWidth * 0.72);
-    scene.events.on(Phaser.Scenes.Events.UPDATE, (time: number) => {
+    const wrapMinX = -420;
+    const wrapMaxX = Math.max(1200, roomWidth + 420);
+    this.bindRoomUpdate(scene, (time: number) => {
       for (const f of flyers) {
         if (!f.container.active) continue;
         f.container.x += f.speedX;
@@ -1445,8 +1494,8 @@ export class ValtherionRoomBuilder {
           f.leftWing.setRotation(flap);
           f.rightWing.setRotation(-flap);
         }
-        if (f.container.x > wrapMaxX) f.container.x = -40;
-        if (f.container.x < -50) f.container.x = wrapMaxX - 10;
+        if (f.container.x > wrapMaxX) f.container.x = wrapMinX + 10;
+        if (f.container.x < wrapMinX) f.container.x = wrapMaxX - 10;
       }
     });
   }
@@ -1523,7 +1572,7 @@ export class ValtherionRoomBuilder {
         });
       }
 
-      scene.events.on(Phaser.Scenes.Events.UPDATE, (time: number) => {
+      this.bindRoomUpdate(scene, (time: number) => {
         for (const leaf of leaves) {
           if (!leaf.shape.active) continue;
           leaf.shape.y += leaf.speedY;
@@ -1535,22 +1584,72 @@ export class ValtherionRoomBuilder {
           }
         }
       });
+
+      // Soft silver-moonlight canopy rays piercing the dark woods
+      if (scene.textures.exists('fx_light_shaft')) {
+        const moonTint =
+          biome === 'blood_gardens' ? 0xf43f5e : biome === 'ashen_swamp' ? 0x34d399 : 0x93c5fd;
+        for (let rx = 320; rx < roomWidth - 260; rx += 580) {
+          const ray = scene.add
+            .image(rx, 240, 'fx_light_shaft')
+            .setDisplaySize(176, 396)
+            .setTint(moonTint)
+            .setAlpha(0.16)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(6.5);
+          scene.tweens.add({
+            targets: ray,
+            alpha: 0.28,
+            yoyo: true,
+            repeat: -1,
+            duration: Phaser.Math.Between(3200, 4800),
+            ease: 'Sine.InOut',
+          });
+        }
+      }
     } else if (isCathedral) {
-      // Dynamic Cathedral Window Light Shafts (soft angled rays gently breathing)
+      // Dynamic Cathedral Window Light Shafts (soft additive volumetric rays + floor pools)
       const rayColor =
-        biome === 'throne_halls' || biome === 'eclipse_spire' ? 0xe11d48 : trimColor;
+        biome === 'throne_halls' || biome === 'eclipse_spire' ? 0xf43f5e : trimColor;
       for (let rx = 380; rx < roomWidth - 260; rx += 540) {
-        const ray = scene.add
-          .polygon(rx, 240, [0, 0, 74, 0, 154, 340, 44, 340], rayColor, 0.065)
-          .setDepth(6.5);
-        scene.tweens.add({
-          targets: ray,
-          alpha: 0.125,
-          yoyo: true,
-          repeat: -1,
-          duration: Phaser.Math.Between(2900, 4400),
-          ease: 'Sine.InOut',
-        });
+        if (scene.textures.exists('fx_light_shaft')) {
+          const ray = scene.add
+            .image(rx, 244, 'fx_light_shaft')
+            .setDisplaySize(196, 392)
+            .setTint(rayColor)
+            .setAlpha(0.22)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(6.5);
+          const pool = scene.add
+            .image(rx + 28, 430, 'fx_soft_radial_glow')
+            .setDisplaySize(148, 24)
+            .setTint(rayColor)
+            .setAlpha(0.22)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(18.1);
+          const dur = Phaser.Math.Between(2900, 4400);
+          scene.tweens.add({
+            targets: [ray, pool],
+            alpha: 0.34,
+            yoyo: true,
+            repeat: -1,
+            duration: dur,
+            ease: 'Sine.InOut',
+          });
+        } else {
+          const ray = scene.add
+            .polygon(rx, 240, [0, 0, 74, 0, 154, 340, 44, 340], rayColor, 0.065)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(6.5);
+          scene.tweens.add({
+            targets: ray,
+            alpha: 0.125,
+            yoyo: true,
+            repeat: -1,
+            duration: Phaser.Math.Between(2900, 4400),
+            ease: 'Sine.InOut',
+          });
+        }
       }
     } else {
       // Dungeons / Catacombs / Clockwork / Frozen: Gently swaying overhead chains & hanging lanterns
@@ -1608,7 +1707,7 @@ export class ValtherionRoomBuilder {
       });
     }
 
-    scene.events.on(Phaser.Scenes.Events.UPDATE, (time: number) => {
+    this.bindRoomUpdate(scene, (time: number) => {
       for (const m of motes) {
         if (!m.rect.active) continue;
         m.rect.y -= m.speedY;
@@ -1676,7 +1775,7 @@ export class ValtherionRoomBuilder {
 
     let nextLightningTime = scene.time.now + Phaser.Math.Between(7500, 14000);
 
-    scene.events.on(Phaser.Scenes.Events.UPDATE, (time: number) => {
+    this.bindRoomUpdate(scene, (time: number) => {
       for (const d of drops) {
         if (!d.line.active) continue;
         d.line.x += d.speedX;

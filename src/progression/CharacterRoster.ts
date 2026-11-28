@@ -5,6 +5,7 @@
  * active Umbral spell, starting attributes, dialogues, and relationship to Lyra Astrea.
  */
 
+import { GAME_IMAGE_ASSETS } from '../assets/assetManifest';
 import { CharacterAttributes } from './ProgressionSystem';
 
 export type PlayableCharacterId =
@@ -53,7 +54,7 @@ export const CHARACTER_ROSTER: Record<PlayableCharacterId, PlayableCharacterDefi
     name: 'Kaelen Vane',
     title: 'O Herdeiro da Lâmina',
     archetype: 'Guerreiro Juramentado · Combate Corpo a Corpo e Lâmina Sanguínea',
-    portraitSrc: '/src/assets/images/hero_kaelen_hd_portrait_1795830593898.jpg',
+    portraitSrc: GAME_IMAGE_ASSETS.heroKaelenPortrait,
     primaryColorHex: '#991b1b',
     accentColorHex: '#c89d45',
     weaponId: 'blade_valtherion_oath',
@@ -103,7 +104,7 @@ export const CHARACTER_ROSTER: Record<PlayableCharacterId, PlayableCharacterDefi
     name: 'Sylvara Noctis',
     title: 'A Caçadora da Lua Sangrenta',
     archetype: 'Caçadora de Criaturas · Chicote de Corrente e Adagas Alquímicas',
-    portraitSrc: '/src/assets/images/hero_sylvara_hd_portrait_1795830593784.jpg',
+    portraitSrc: GAME_IMAGE_ASSETS.heroSylvaraPortrait,
     primaryColorHex: '#b45309',
     accentColorHex: '#e2e8f0',
     weaponId: 'whip_silver_vesper',
@@ -153,7 +154,7 @@ export const CHARACTER_ROSTER: Record<PlayableCharacterId, PlayableCharacterDefi
     name: 'Vaelen Thorne',
     title: 'O Feiticeiro do Véu Abissal',
     archetype: 'Arcanista Sombrio · Projéteis Umbrais e Invocação Abissal',
-    portraitSrc: '/src/assets/images/hero_vaelen_hd_portrait_1795830595403.jpg',
+    portraitSrc: GAME_IMAGE_ASSETS.heroVaelenPortrait,
     primaryColorHex: '#6d28d9',
     accentColorHex: '#38bdf8',
     weaponId: 'catalyst_abyssal_grimoire',

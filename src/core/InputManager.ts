@@ -4,6 +4,8 @@
  * 1. PC Keyboard (WASD / Arrow keys / Space / Shift / J / U / K / E / Esc)
  * 2. USB & Bluetooth Gamepads (HTML5 Gamepad API)
  * 3. Mobile Virtual Touch Controls (via EventBus)
+ * Automatically clears held virtual/keyboard states on pause, tab blur, or visibility change
+ * so movement never gets stuck.
  */
 
 import Phaser from 'phaser';
@@ -56,6 +58,9 @@ export class InputManager {
 
   private prevGamepadButtons: Record<number, boolean> = {};
   private unsubscribeVirtual?: () => void;
+  private unsubscribePause?: () => void;
+  private onBlurReset?: () => void;
+  private onVisibilityReset?: () => void;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -91,6 +96,36 @@ export class InputManager {
         ...patch,
       };
     });
+
+    this.unsubscribePause = EventBus.on('game:set_paused', (paused) => {
+      if (paused) {
+        this.resetHeldInputs();
+      }
+    });
+
+    if (typeof window !== 'undefined') {
+      this.onBlurReset = () => this.resetHeldInputs();
+      this.onVisibilityReset = () => {
+        if (document.hidden) {
+          this.resetHeldInputs();
+        }
+      };
+      window.addEventListener('blur', this.onBlurReset);
+      document.addEventListener('visibilitychange', this.onVisibilityReset);
+    }
+  }
+
+  public resetHeldInputs(): void {
+    this.virtualState = {
+      left: false,
+      right: false,
+      jumpJustPressed: false,
+      attackJustPressed: false,
+      skillJustPressed: false,
+      dodgeJustPressed: false,
+      interactJustPressed: false,
+    };
+    this.scene.input?.keyboard?.resetKeys();
   }
 
   public pollFrameInput(): FrameInputSnapshot {
@@ -157,8 +192,11 @@ export class InputManager {
     }
 
     // 2. USB / Bluetooth Gamepad Polling via HTML5 Gamepad API
-    const gamepads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    const activePad = Array.from(gamepads).find((pad): pad is Gamepad => pad !== null && pad.connected);
+    const gamepads =
+      typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const activePad = Array.from(gamepads).find(
+      (pad): pad is Gamepad => pad !== null && pad.connected
+    );
 
     if (activePad) {
       gamepadConnected = true;
@@ -215,5 +253,14 @@ export class InputManager {
 
   public destroy(): void {
     this.unsubscribeVirtual?.();
+    this.unsubscribePause?.();
+    if (typeof window !== 'undefined') {
+      if (this.onBlurReset) {
+        window.removeEventListener('blur', this.onBlurReset);
+      }
+      if (this.onVisibilityReset) {
+        document.removeEventListener('visibilitychange', this.onVisibilityReset);
+      }
+    }
   }
 }

@@ -192,20 +192,9 @@ export class IndexedDBSaveStore {
   ): Promise<CampaignSaveData> {
     const existing = await this.getSlot(data.slotNumber);
 
-    if (existing && !options.forceOverwrite) {
-      const existingTime = new Date(existing.updatedAt).getTime();
-      const incomingTime = new Date(data.updatedAt).getTime();
-
-      if (existing.revision > data.revision && existingTime > incomingTime) {
-        throw new Error(
-          `Proteção de versão ativada: O salvamento local no espaço ${data.slotNumber} possui revisão mais recente (v${existing.revision}).`
-        );
-      }
-    }
-
     const nextRevision = options.incrementRevision
       ? Math.max(existing?.revision ?? 0, data.revision) + 1
-      : data.revision;
+      : Math.max(existing?.revision ?? 0, data.revision);
 
     const toSave: CampaignSaveData = {
       ...data,

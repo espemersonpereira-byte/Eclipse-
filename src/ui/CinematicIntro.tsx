@@ -10,6 +10,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Pause, Play, Shield, Sparkles, Sword } from 'lucide-react';
+import { GAME_IMAGE_ASSETS } from '../assets/assetManifest';
 import { GothicAudioEngine } from '../audio/GothicAudioEngine';
 import { getCharacterDefinition, PlayableCharacterId } from '../progression/CharacterRoster';
 
@@ -38,11 +39,11 @@ interface CutsceneAct {
   sfx?: 'eclipse' | 'thunder' | 'sword' | 'sanctuary';
 }
 
-const CASTLE_REALM_IMG = '/src/assets/images/bg_region_dark_castle_1795827673273.jpg';
-const ECLIPSE_SKY_IMG = '/src/assets/images/eclipse_splash_keyart_1795830591734.jpg';
-const THRONE_THREAT_IMG = '/src/assets/images/bg_region_throne_halls_1795827676575.jpg';
-const ABDUCTION_IMG = '/src/assets/images/eclipse_cinematic_abduction_1795652446414.jpg';
-const FOREST_GATES_IMG = '/src/assets/images/eclipse_crow_forest_gates_1795652447157.jpg';
+const CASTLE_REALM_IMG = GAME_IMAGE_ASSETS.bgRegionDarkCastle;
+const ECLIPSE_SKY_IMG = GAME_IMAGE_ASSETS.splashCastleKeyart;
+const THRONE_THREAT_IMG = GAME_IMAGE_ASSETS.bgRegionThroneHalls;
+const ABDUCTION_IMG = GAME_IMAGE_ASSETS.cinematicAbduction;
+const FOREST_GATES_IMG = GAME_IMAGE_ASSETS.crowForestGates;
 
 const EMBERS = [
   { left: '12%', bottom: '8%', dx: '20px', dur: '6.4s', delay: '0s', size: 3 },

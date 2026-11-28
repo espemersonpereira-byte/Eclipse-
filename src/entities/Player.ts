@@ -85,6 +85,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public activeAttackHitbox: Phaser.GameObjects.Zone;
   public hitEnemiesInCurrentSwing = new Set<Phaser.GameObjects.GameObject>();
   public projectilesGroup: Phaser.Physics.Arcade.Group;
+  private groundShadow: Phaser.GameObjects.Ellipse;
+  private lastGroundedY = 432;
 
   constructor(
     scene: Phaser.Scene,
@@ -137,14 +139,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
-    this.setScale(0.56);
+    // 256x256 2x-supersampled HD hero texture -> 0.28 scale matches 71.7px crisp world height
+    this.setScale(0.28);
     this.setDepth(25);
     this.setCollideWorldBounds(true);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(34, 88);
-    body.setOffset(46, 30);
+    body.setSize(68, 176);
+    body.setOffset(92, 60);
     body.setMaxVelocity(520, 720);
+
+    // Dynamic grounded contact shadow that tracks the floor & softens during jumps
+    this.lastGroundedY = Math.min(431, y + 29);
+    this.groundShadow = scene.add
+      .ellipse(x, this.lastGroundedY, 34, 8, 0x05030a, 0.52)
+      .setDepth(23.5);
 
     this.activeAttackHitbox = scene.add.zone(x + 36, y, charDef.attackRangePx, 46);
     scene.physics.add.existing(this.activeAttackHitbox, false);
@@ -155,6 +164,20 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.projectilesGroup = scene.physics.add.group();
 
     this.playAnimIfNotPlaying(`${this.animPrefix}-idle`);
+  }
+
+  private updateGroundShadow(onFloor: boolean): void {
+    if (!this.groundShadow || !this.groundShadow.active) return;
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    if (onFloor) {
+      this.lastGroundedY = body.bottom;
+    }
+    const shadowY = onFloor ? body.bottom - 1 : Math.max(body.bottom + 4, this.lastGroundedY - 1);
+    const heightAbove = Math.max(0, shadowY - body.bottom);
+    const factor = Phaser.Math.Clamp(1 - heightAbove / 170, 0.28, 1);
+    this.groundShadow.setPosition(this.x, Math.min(431, shadowY));
+    this.groundShadow.setScale(factor, factor * 0.85);
+    this.groundShadow.setAlpha(this.isDead ? 0.3 : 0.52 * factor);
   }
 
   private playAnimIfNotPlaying(animKey: string, ignoreIfPlaying = true): void {
@@ -186,6 +209,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // Both only recover when the player drinks a Poção de Sangue or Poção de Poder from the Mochila!
 
     const onFloor = body.blocked.down || body.touching.down;
+    this.updateGroundShadow(onFloor);
 
     if (onFloor && !this.wasOnFloor) {
       this.landingUntil = time + 125;
@@ -388,15 +412,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         const whipFx = this.scene.add
           .sprite(this.x + this.facing * 48, this.y + (isAirborne ? -3 : 1), 'whip_chain_strike')
           .setFlipX(this.facing === -1)
+          .setScale(0.52)
           .setDepth(28);
 
         const tipFlash = this.scene.add
-          .circle(this.x + this.facing * 84, this.y + (isAirborne ? -3 : 1), 7, 0xfef08a, 0.85)
+          .circle(this.x + this.facing * 84, this.y + (isAirborne ? -3 : 1), 7.5, 0xfef08a, 0.9)
+          .setBlendMode(Phaser.BlendModes.ADD)
           .setDepth(29);
 
         this.scene.tweens.add({
           targets: whipFx,
-          scaleX: 1.12,
+          scaleX: 0.6,
           alpha: 0,
           duration: 165,
           ease: 'Cubic.Out',
@@ -404,9 +430,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         });
         this.scene.tweens.add({
           targets: tipFlash,
-          scale: 2.1,
+          scale: 2.2,
           alpha: 0,
-          duration: 150,
+          duration: 155,
           ease: 'Cubic.Out',
           onComplete: () => tipFlash.destroy(),
         });
@@ -425,15 +451,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         const scytheFx = this.scene.add
           .sprite(this.x + this.facing * 36, this.y - 2, 'slash_scythe_crimson')
           .setFlipX(this.facing === -1)
+          .setScale(0.56)
           .setDepth(28);
 
         this.scene.tweens.add({
           targets: scytheFx,
-          x: this.x + this.facing * 52,
-          scaleX: 1.34,
-          scaleY: 1.28,
+          x: this.x + this.facing * 54,
+          scaleX: 0.74,
+          scaleY: 0.7,
           alpha: 0,
-          duration: 205,
+          duration: 210,
           ease: 'Cubic.Out',
           onComplete: () => scytheFx.destroy(),
         });
@@ -497,36 +524,38 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           .sprite(this.x + this.facing * 28, this.y + (isAirborne ? -4 : 0), slashTexture)
           .setFlipX(this.facing === -1)
           .setFlipY(!isAirborne && this.swordComboFlip)
+          .setScale(0.54)
           .setDepth(28);
 
         this.scene.tweens.add({
           targets: slashFx,
-          x: this.x + this.facing * 44,
+          x: this.x + this.facing * 46,
           alpha: 0,
-          scaleX: 1.28,
-          scaleY: isAirborne ? 1.26 : 1.12,
-          duration: 180,
+          scaleX: 0.72,
+          scaleY: isAirborne ? 0.7 : 0.62,
+          duration: 185,
           ease: 'Cubic.Out',
           onComplete: () => slashFx.destroy(),
         });
 
-        // Subtle steel motion glint sparks along blade sweep
-        for (let i = 0; i < 3; i++) {
+        // Subtle luminous steel motion glint sparks along blade sweep
+        for (let i = 0; i < 4; i++) {
           const spark = this.scene.add
             .rectangle(
-              this.x + this.facing * (24 + i * 10),
-              this.y + Phaser.Math.Between(-12, 10),
-              6,
+              this.x + this.facing * (22 + i * 9),
+              this.y + Phaser.Math.Between(-14, 12),
+              7,
               1.6,
-              i === 1 ? 0xfef08a : 0xef4444,
-              0.85
+              i % 2 === 0 ? 0xfef08a : 0xef4444,
+              0.88
             )
+            .setBlendMode(Phaser.BlendModes.ADD)
             .setDepth(29);
           this.scene.tweens.add({
             targets: spark,
-            x: spark.x + this.facing * 16,
+            x: spark.x + this.facing * 18,
             alpha: 0,
-            duration: 150,
+            duration: 160,
             onComplete: () => spark.destroy(),
           });
         }
@@ -657,6 +686,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   ): void {
     const proj = this.scene.physics.add
       .sprite(x, y, textureKey)
+      .setScale(0.54)
       .setDepth(28)
       .setFlipX(velocityX < 0) as PlayerProjectile;
 
@@ -807,13 +837,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         ? 0xf43f5e
         : 0xfbbf24;
 
-    // 1. Subtle natural body upward stretch pulse
+    // 1. Subtle natural body upward stretch pulse (calibrated to 2x HD 0.28 base scale)
     this.scene.tweens.killTweensOf(this);
-    this.setScale(0.51, 0.61);
+    this.setScale(0.255, 0.308);
     this.scene.tweens.add({
       targets: this,
-      scaleX: 0.56,
-      scaleY: 0.56,
+      scaleX: 0.28,
+      scaleY: 0.28,
       duration: 145,
       ease: 'Back.Out',
     });
@@ -917,9 +947,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (Phaser.Math.Between(0, 100) > 55) return;
     const ghost = this.scene.add
       .image(this.x, this.y, this.texture.key)
+      .setScale(this.scaleX, this.scaleY)
       .setFlipX(this.flipX)
       .setTint(0xdc2626)
-      .setAlpha(0.36)
+      .setAlpha(0.38)
       .setDepth(22);
 
     this.scene.tweens.add({
