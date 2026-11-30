@@ -48,6 +48,7 @@ export class ValtherionHallScene extends Phaser.Scene {
   private player!: Player;
   private inputManager!: InputManager;
   private enemies!: Phaser.Physics.Arcade.Group;
+  private platformsGroup!: Phaser.Physics.Arcade.StaticGroup;
   private sanctuary!: SaveSanctuary;
   private doorZones: BuiltDoorZone[] = [];
   private chests: BuiltChestEntity[] = [];
@@ -90,7 +91,8 @@ export class ValtherionHallScene extends Phaser.Scene {
     this.currentRoom =
       WORLD_ROOMS[requestedRoomId] || WORLD_ROOMS[DEFAULT_STARTING_ROOM_ID];
 
-    this.physics.world.setBounds(0, 0, this.currentRoom.width, this.currentRoom.height);
+    // Lock physics world bottom bound strictly to the main floor surface (y = 432) so no boss or enemy can ever sink below the floor
+    this.physics.world.setBounds(0, 0, this.currentRoom.width, 432);
 
     // 1. Build Multi-Biome 2D Room Environment with Field Pickups & Grounded Portals
     const built = ValtherionRoomBuilder.buildRoom(
@@ -102,6 +104,7 @@ export class ValtherionHallScene extends Phaser.Scene {
         hasKey: (keyId: string) => InventorySystem.hasItem(activeSave.inventory, keyId),
       }
     );
+    this.platformsGroup = built.platforms;
     this.doorZones = built.doorZones;
     this.chests = built.chests;
     this.pickups = built.pickups;
@@ -461,12 +464,12 @@ export class ValtherionHallScene extends Phaser.Scene {
     // Spawn the Major Act Boss on every 10th stage (Fase 10, 20, 30, 40, 50)
     if (majorBossId) {
       const isBossDefeated = activeSave.defeatedBosses.includes(majorBossId);
-      const bossX = width - 440;
+      const bossX = width - 420;
       if (!isBossDefeated) {
         this.activeMiniBoss = new FacelessKnightMiniBoss(
           this,
           bossX,
-          388,
+          366,
           160,
           majorBossId
         );
@@ -476,6 +479,43 @@ export class ValtherionHallScene extends Phaser.Scene {
         const guard = new ShadowSentinel(this, bossX, 396, 135);
         this.enemies.add(guard);
         this.physics.add.collider(guard, platforms);
+      }
+    }
+  }
+
+  private ensureMajorBossPresentAndAccessible(): void {
+    const majorBossId = this.currentRoom.majorBossId;
+    if (!majorBossId) return;
+
+    const save = GameEngine.getActiveSave();
+    if (save.defeatedBosses.includes(majorBossId)) return;
+
+    if (!this.activeMiniBoss || !this.activeMiniBoss.active || this.activeMiniBoss.isDead) {
+      const bossX = this.currentRoom.width - 420;
+      this.activeMiniBoss = new FacelessKnightMiniBoss(
+        this,
+        bossX,
+        366,
+        160,
+        majorBossId
+      );
+      this.enemies.add(this.activeMiniBoss);
+      if (this.platformsGroup) {
+        this.physics.add.collider(this.activeMiniBoss, this.platformsGroup);
+      }
+    }
+
+    // If player is already inside the final boss arena at the east end of the stage, ensure the boss is within arena sight
+    if (
+      this.activeMiniBoss &&
+      !this.activeMiniBoss.isDead &&
+      this.player.x >= this.currentRoom.width - 740
+    ) {
+      const arenaMinX = this.currentRoom.width - 820;
+      const arenaMaxX = this.currentRoom.width - 150;
+      if (this.activeMiniBoss.x < arenaMinX || this.activeMiniBoss.x > arenaMaxX) {
+        const targetX = Phaser.Math.Clamp(this.player.x - 165, arenaMinX + 60, arenaMaxX - 40);
+        this.activeMiniBoss.setPosition(targetX, 366);
       }
     }
   }
@@ -491,6 +531,9 @@ export class ValtherionHallScene extends Phaser.Scene {
       if (bossProfile.id === 'miniboss_vargos_faceless_knight') {
         save.worldFlags.valtherion_outer_gate_unlocked = true;
         InventorySystem.addItem(save.inventory, 'key_valtherion_gate_crest', 1);
+      }
+      if (bossProfile.id === 'boss_stage_50_vaelkor') {
+        save.worldFlags.campaign_completed_eclipse_50 = true;
       }
       if (!save.defeatedBosses.includes(bossProfile.id)) {
         save.defeatedBosses.push(bossProfile.id);
@@ -514,6 +557,35 @@ export class ValtherionHallScene extends Phaser.Scene {
       if (unlockedAnyDoor) {
         GothicAudioEngine.playDoorUnlock();
         this.cameras.main.flash(320, 251, 191, 36, false);
+      }
+
+      // If Vaelkor (Stage 50 Final Boss) is slain, automatically present the Grand Campaign Finale after his collapse fanfare
+      if (bossProfile.id === 'boss_stage_50_vaelkor' && this.currentRoom.stageNumber === 50) {
+        this.time.delayedCall(3400, () => {
+          if (!this.sys || this.isTransitioningRoom || this.player.isDead) return;
+          this.isTransitioningRoom = true;
+          this.syncPlayerVitalsToSave();
+          this.player.playVictoryPose();
+          GothicAudioEngine.playStageVictory();
+          const targetRoom = WORLD_ROOMS[DEFAULT_STARTING_ROOM_ID];
+          EventBus.emit('stage:completed', {
+            completedRoomId: this.currentRoom.id,
+            stageNumber: 50,
+            stageName: this.currentRoom.name,
+            regionName: this.currentRoom.regionName,
+            targetRoomId: targetRoom.id,
+            targetRegionId: targetRoom.regionId,
+            targetStageNumber: 1,
+            targetStageName: targetRoom.name,
+            targetSpawnX: 180,
+            targetSpawnY: 396,
+            enemiesSlainInStage: this.enemiesSlainInStage,
+            xpReward: 1500,
+            goldReward: 850,
+            bonusItemId: 'elixir_eclipse_sovereign',
+            isCampaignFinale: true,
+          });
+        });
       }
     }
 
@@ -596,7 +668,9 @@ export class ValtherionHallScene extends Phaser.Scene {
       }
     }
 
-    // 1b. Trigger Cinematic Boss Entrance when approaching an unengaged Major Act Boss
+    // 1b. Guarantee Major Act Boss is present in the arena & trigger Cinematic Boss Entrance on approach
+    this.ensureMajorBossPresentAndAccessible();
+
     if (
       this.activeMiniBoss &&
       !this.activeMiniBoss.isDead &&
@@ -750,12 +824,23 @@ export class ValtherionHallScene extends Phaser.Scene {
         if (input.interactJustPressed && !this.player.isDead) {
           const reqBoss = builtDoor.definition.requiresBossDefeatedId;
           if (reqBoss && !save.defeatedBosses.includes(reqBoss)) {
+            this.ensureMajorBossPresentAndAccessible();
+            if (this.activeMiniBoss && !this.activeMiniBoss.isDead) {
+              const engageX = Math.max(280, builtDoor.zone.x - 220);
+              if (Math.abs(this.activeMiniBoss.x - this.player.x) > 260) {
+                this.activeMiniBoss.setPosition(engageX, 366);
+              }
+              this.activeMiniBoss.isEngagedWithPlayer = true;
+              if (!this.activeMiniBoss.hasTriggeredIntro && !this.isBossIntroActive) {
+                this.startCinematicBossIntro(this.activeMiniBoss);
+              }
+            }
             builtDoor.playLockedShake();
             GothicAudioEngine.playEnemyHit(false);
             const reqProfile = MAJOR_BOSS_PROFILES[reqBoss as MajorBossId];
             const bossTitle = reqProfile ? reqProfile.name : 'o Chefão desta Fase';
             EventBus.emit('banner:notify', {
-              text: `Portão Selado: Derrote ${bossTitle} no final desta fase para destrancar o próximo Ato!`,
+              text: `Portão Selado: Derrote ${bossTitle} bem aqui diante do portão para destrancar a passagem!`,
               tone: 'crimson',
             });
             break;
@@ -790,6 +875,7 @@ export class ValtherionHallScene extends Phaser.Scene {
               GothicAudioEngine.playStageVictory();
 
               const stageNum = this.currentRoom.stageNumber;
+              const isCampaignFinale = stageNum === 50;
               const xpReward = 95 + stageNum * 18 + (this.currentRoom.majorBossId ? 140 : 0);
               const goldReward = 45 + stageNum * 12 + (this.currentRoom.majorBossId ? 120 : 0);
               const bonusItemId =
@@ -816,6 +902,7 @@ export class ValtherionHallScene extends Phaser.Scene {
                   xpReward,
                   goldReward,
                   bonusItemId,
+                  isCampaignFinale,
                 });
               });
               return;

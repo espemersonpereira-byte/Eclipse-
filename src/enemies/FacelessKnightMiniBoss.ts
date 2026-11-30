@@ -213,11 +213,6 @@ export class FacelessKnightMiniBoss extends EnemyBase {
     this.patrolOriginX = x;
     this.patrolRadius = patrolRadius;
 
-    // Hide small overhead bar for bosses since they have the dedicated dramatic HUD boss bar
-    this.healthBarBg.setVisible(false);
-    this.healthBarFill.setVisible(false);
-    this.healthBarOffsetY = -74;
-
     this.setScale(profile.scale);
 
     // Calibrated 192x192 HD physics body
@@ -229,6 +224,17 @@ export class FacelessKnightMiniBoss extends EnemyBase {
       body.setSize(68, 128);
       body.setOffset(62, 46);
     }
+
+    // Ensure body.bottom starts 4px ABOVE the main floor surface (y = 432) so Arcade physics never tunnels on frame 0
+    const safeStandingY = Math.round(432 - 78 * profile.scale - 4);
+    this.setPosition(x, Math.min(y, safeStandingY));
+    body.reset(x, Math.min(y, safeStandingY));
+
+    // Prominent overhead boss health bar directly above boss in addition to the top HUD Boss Bar
+    this.healthBarOffsetY = -66;
+    this.healthBarBg.setSize(58, 7).setVisible(true);
+    this.healthBarFill.setSize(56, 5).setVisible(true);
+    this.updateHealthBarPosition();
 
     this.play(`${this.artPrefix}-patrol`, true);
   }
@@ -468,6 +474,21 @@ export class FacelessKnightMiniBoss extends EnemyBase {
     if (this.isDead || !this.active) return;
 
     const body = this.body as Phaser.Physics.Arcade.Body;
+    const maxStandingY = Math.round(432 - 78 * this.bossProfile.scale);
+    if (this.y > maxStandingY) {
+      this.y = maxStandingY;
+      if (body.velocity.y > 0) {
+        body.setVelocityY(0);
+      }
+    }
+    const worldW = this.scene.physics.world.bounds.width || 4200;
+    if (this.x < 180) {
+      this.x = 180;
+    } else if (this.x > worldW - 135) {
+      this.x = worldW - 135;
+    }
+
+    this.updateHealthBarPosition();
 
     // Hold imposing stance during cinematic entrance
     if (this.isIntroPlaying) {
@@ -484,7 +505,7 @@ export class FacelessKnightMiniBoss extends EnemyBase {
     const verticalDelta = Math.abs(this.y - player.y);
     const dirToPlayer: 1 | -1 = player.x >= this.x ? 1 : -1;
 
-    if (!player.isDead && distToPlayer <= this.detectionRange + 110) {
+    if (!player.isDead && distToPlayer <= this.detectionRange + 140) {
       this.isEngagedWithPlayer = true;
     }
 

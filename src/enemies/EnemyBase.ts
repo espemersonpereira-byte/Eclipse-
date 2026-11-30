@@ -95,10 +95,21 @@ export abstract class EnemyBase extends Phaser.Physics.Arcade.Sprite {
 
   protected updateHealthBarPosition(): void {
     if (!this.active || this.isDead) return;
+    const body = this.body as Phaser.Physics.Arcade.Body | undefined;
+    if (body && body.allowGravity && body.bottom > 432.5) {
+      const correction = body.bottom - 432;
+      this.y -= correction;
+      body.y -= correction;
+      if (body.velocity.y > 0) {
+        body.setVelocityY(0);
+      }
+    }
+    const barInnerW = this.isBossEntity ? 56 : 36;
+    const halfInner = barInnerW * 0.5;
     this.healthBarBg.setPosition(this.x, this.y + this.healthBarOffsetY);
-    this.healthBarFill.setPosition(this.x - 18, this.y + this.healthBarOffsetY);
+    this.healthBarFill.setPosition(this.x - halfInner, this.y + this.healthBarOffsetY);
     const ratio = Phaser.Math.Clamp(this.currentHp / this.config.maxHp, 0, 1);
-    this.healthBarFill.width = Math.round(36 * ratio);
+    this.healthBarFill.width = Math.round(barInnerW * ratio);
   }
 
   protected isArmoredTarget(): boolean {

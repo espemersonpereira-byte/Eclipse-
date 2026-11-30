@@ -875,6 +875,17 @@ for (let i = 0; i < 50; i++) {
         ? `Avançar para Fase ${stageNumber + 1} (Requer derrotar o Chefão da Fase ${stageNumber})`
         : `Avançar para Fase ${stageNumber + 1}: ${STAGE_TITLES_50[i + 1].title}`,
     });
+  } else {
+    doors.push({
+      id: 'door_stage_50_campaign_finale',
+      targetRoomId: 'crow_forest_approach',
+      targetSpawnX: 160,
+      targetSpawnY: 396,
+      x: width - 100,
+      y: 368,
+      requiresBossDefeatedId: majorBossId,
+      label: 'Altar do Sol Negro — Libertar Lyra Astrea e Concluir o Jogo (Requer derrotar Vaelkor)',
+    });
   }
 
   const relic = RELIC_CYCLE[i % RELIC_CYCLE.length];

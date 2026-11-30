@@ -111,6 +111,7 @@ export interface StageCompletedPayload {
   xpReward: number;
   goldReward: number;
   bonusItemId?: string;
+  isCampaignFinale?: boolean;
 }
 
 type EventMap = {
